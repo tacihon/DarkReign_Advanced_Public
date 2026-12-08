@@ -24,7 +24,7 @@ void QueueEditKey(std::uint32_t scan, std::uint8_t key, std::uint8_t modifiers =
 // USB positions mapped to the game's PC scan codes, including extended keys.
 // Glyphs remain in Key_SetupXlate so localized game tables still take priority.
 constexpr std::array scan_codes = [] {
-    std::array<std::uint8_t, SDL_NUM_SCANCODES> codes{};
+    std::array<std::uint8_t, SDL_SCANCODE_COUNT> codes{};
     constexpr SDL_Scancode standard[]{
         SDL_SCANCODE_ESCAPE,
         SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5,
@@ -83,18 +83,20 @@ void Input_SetTextFocus(bool focused) {
     if (text_focused == focused) return;
     text_focused = focused;
     Key_FlushBuffer();
-    if (focused) SDL_StartTextInput();
-    else SDL_StopTextInput();
+    if (auto* window = SDL_GetKeyboardFocus()) {
+        if (focused) SDL_StartTextInput(window);
+        else SDL_StopTextInput(window);
+    }
 }
 
 void Input_QueueSdlEditEvent(const SDL_Event& event) {
-    if (event.type == SDL_TEXTINPUT) {
+    if (event.type == SDL_EVENT_TEXT_INPUT) {
         for (const auto* byte = reinterpret_cast<const unsigned char*>(event.text.text); *byte; ++byte) {
             if (*byte >= 0x20 && *byte <= 0x7E) QueueEditKey(0, *byte);
         }
-    } else if (event.type == SDL_KEYDOWN) {
-        const auto modifiers = static_cast<std::uint8_t>((event.key.keysym.mod & KMOD_CTRL) ? 4 : 0);
-        switch (event.key.keysym.sym) {
+    } else if (event.type == SDL_EVENT_KEY_DOWN) {
+        const auto modifiers = static_cast<std::uint8_t>((event.key.mod & SDL_KMOD_CTRL) ? 4 : 0);
+        switch (event.key.key) {
             case SDLK_BACKSPACE: QueueEditKey(0xE, 8, modifiers); break;
             case SDLK_RETURN: case SDLK_KP_ENTER: QueueEditKey(0x1C, 13); break;
             case SDLK_ESCAPE: QueueEditKey(1, 27); break;
@@ -103,7 +105,7 @@ void Input_QueueSdlEditEvent(const SDL_Event& event) {
             case SDLK_RIGHT: QueueEditKey(0xCD, 0, modifiers); break;
             case SDLK_HOME: QueueEditKey(0xC7, 0); break;
             case SDLK_END: QueueEditKey(0xCF, 0); break;
-            default: break; // Printable characters arrive only through SDL_TEXTINPUT.
+            default: break; // Printable characters arrive only through SDL_EVENT_TEXT_INPUT.
         }
     }
 }
@@ -112,37 +114,46 @@ void Input_QueueSdlEditEvent(const SDL_Event& event) {
 void Input_HandleSdlEvent(const SDL_Event& event, int x, int y) {
     switch (event.type) {
 #ifdef DARKREIGN_PORTMASTER
-        case SDL_TEXTINPUT:
+        case SDL_EVENT_TEXT_INPUT:
             if (Input_TextFocused()) Input_QueueSdlEditEvent(event);
             break;
 #endif
-        case SDL_KEYDOWN:
-        case SDL_KEYUP: {
-            const auto code = static_cast<unsigned>(event.key.keysym.scancode);
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+            const auto code = static_cast<unsigned>(event.key.scancode);
 #ifdef DARKREIGN_PORTMASTER
-            if (Input_TextFocused() && event.type == SDL_KEYDOWN) {
+            if (Input_TextFocused() && event.type == SDL_EVENT_KEY_DOWN) {
                 Input_QueueSdlEditEvent(event);
                 break;
             }
 #endif
             if (!event.key.repeat && code < scan_codes.size() && scan_codes[code])
-                Key_HandleScan(scan_codes[code], event.type == SDL_KEYDOWN);
+                Key_HandleScan(scan_codes[code], event.type == SDL_EVENT_KEY_DOWN);
             break;
         }
-        case SDL_MOUSEMOTION:
+        case SDL_EVENT_MOUSE_MOTION:
             if (event.motion.which != SDL_TOUCH_MOUSEID) {
+                // SDL3 reports relative motion as floats; carry the fraction so
+                // high-DPI or scaled devices do not lose sub-pixel movement.
+                static float carry_x{}, carry_y{};
+                carry_x += event.motion.xrel;
+                carry_y += event.motion.yrel;
+                const auto dx = static_cast<int>(carry_x);
+                const auto dy = static_cast<int>(carry_y);
+                carry_x -= static_cast<float>(dx);
+                carry_y -= static_cast<float>(dy);
 #ifdef DARKREIGN_PORTMASTER
-                if (event.motion.xrel || event.motion.yrel) Handheld_PointerTakeover();
+                if (dx || dy) Handheld_PointerTakeover();
 #endif
-                Mouse_HandleMotion(event.motion.xrel, event.motion.yrel);
+                Mouse_HandleMotion(dx, dy);
             }
             break;
-        case SDL_MOUSEBUTTONDOWN:
-        case SDL_MOUSEBUTTONUP:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
             if (event.button.which != SDL_TOUCH_MOUSEID &&
                 (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT))
-                Mouse_HandleButton(event.button.button == SDL_BUTTON_LEFT, event.type == SDL_MOUSEBUTTONDOWN,
-                                   event.button.timestamp, x, y);
+                Mouse_HandleButton(event.button.button == SDL_BUTTON_LEFT, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN,
+                                   static_cast<Uint32>(SDL_NS_TO_MS(event.button.timestamp)), x, y);
             break;
     }
 }

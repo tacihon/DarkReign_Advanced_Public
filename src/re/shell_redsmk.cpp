@@ -15,7 +15,7 @@
 #include "tlog.h"
 #include "video.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <memory>
@@ -70,9 +70,9 @@ void drain_skip_click() {
     if (!held) return;
 
     constexpr auto release_wait_ms = 250;
-    const auto start = SDL_GetTicks64();
+    const auto start = SDL_GetTicks();
     while (Tactics_ProcessWinMessages() && (SDL_GetMouseState(nullptr, nullptr) & held) &&
-           SDL_GetTicks64() - start < release_wait_ms)
+           SDL_GetTicks() - start < release_wait_ms)
         SDL_Delay(1);
     // The following reset discards the queued release, or neutralizes a button
     // still held at the deadline so its eventual release is ignored.
@@ -91,8 +91,8 @@ public:
 
     bool drain() {
         if (!active_ || !audio::finish_movie_audio()) return false;
-        const auto start = SDL_GetTicks64();
-        while (SDL_GetTicks64() - start < 2000 && audio::movie_audio_pending()) {
+        const auto start = SDL_GetTicks();
+        while (SDL_GetTicks() - start < 2000 && audio::movie_audio_pending()) {
             if (movie_interrupted()) return true;
             SDL_Delay(1);
         }

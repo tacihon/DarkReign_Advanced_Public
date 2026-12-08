@@ -23,15 +23,12 @@ NATIVE_RUNTIME = ROOT / "runtime" / "future-of-war"
 DEFAULT_INSTALL = Path(r"C:\Games\Dark Reign")
 PACKED_SHA256 = "b85498ce12fdddd80f0ee7473630e8afd5e5d14682273f49a7d5490cea72acef"
 GOG_HOTFIX_SHA256 = "0a4cb66129108d625a54eaba641210090dc842162816ea935ea7e37da3c50361"
-SDL2 = ARTIFACTS / "dependencies" / "SDL2"
-SDL2_TAG = "release-2.32.10"
-SDL2_REVISION = "5d249570393f7a37e037abf22cd6012a4cc56a71"
-SDL2_D3D_PATCH = ROOT / "tools/patches/sdl2-disable-windows-d3d-loaders.patch"
-SDL2_WINDOWS_VIDEO_PRISTINE = "0109de90ab8ca0590a69067f7fbd0247f399fc036919c566bb2077b8ce4fa284"
-SDL2_WINDOWS_VIDEO_PATCHED = "bc99632398b5b9374f1bb9ef95e5f90b7d31ba1d422fdc421385cadc2a058fa6"
-SDL2_MIXER = ARTIFACTS / "dependencies" / "SDL2_mixer"
-SDL2_MIXER_TAG = "release-2.8.1"
-SDL2_MIXER_REVISION = "171eb2d420d5643e4ee11514a06e04a41a463bbd"
+SDL3 = ARTIFACTS / "dependencies" / "SDL3"
+SDL3_TAG = "release-3.4.22"
+SDL3_REVISION = "4efb4a0d95e8187a77f2574d197e6843e483c5bf"
+SDL3_MIXER = ARTIFACTS / "dependencies" / "SDL3_mixer"
+SDL3_MIXER_TAG = "release-3.2.6"
+SDL3_MIXER_REVISION = "53390b72d605efddbd7385e6fcfcef592e9d82c0"
 LIBSMACKER = ARTIFACTS / "dependencies" / "libsmacker"
 LIBSMACKER_REVISION = "76094fb9c8e98bd5fac982c504e8d9aeff3ece01"
 LIBSMACKER_PATCH = ROOT / "tools/patches/libsmacker-bounded-records.patch"
@@ -283,27 +280,6 @@ def ensure_dk_data(install=DEFAULT_INSTALL):
             expected.replace(generated)
 
 
-def patch_sdl2_windows_video():
-    source = SDL2 / "src/video/windows/SDL_windowsvideo.c"
-
-    def digest():
-        # Git on Windows may check out the same pinned content with CRLF.
-        return hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-
-    if not source.is_file():
-        raise RuntimeError(f"Missing pinned SDL2 source: {source}")
-    before = digest()
-    if before == SDL2_WINDOWS_VIDEO_PATCHED:
-        return
-    if before != SDL2_WINDOWS_VIDEO_PRISTINE:
-        raise RuntimeError(f"Conflicting SDL2 source: {source} is neither pristine nor exactly patched "
-                           f"(SHA-256 {before}). Preserve local changes before preparing SDL2.")
-    patch = SDL2_D3D_PATCH.read_bytes().replace(b"\r\n", b"\n")
-    run(["git", "-C", SDL2, "apply", "-"], input=patch)
-    if digest() != SDL2_WINDOWS_VIDEO_PATCHED:
-        raise RuntimeError(f"SDL2 patch did not produce the expected source: {source}")
-
-
 def acquire_source(path, repository, tag, revision):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -370,10 +346,9 @@ def ensure_anet():
 
 def build(targets=None, parallel=None, generator="vs2022", config="Release", skip_configure=False, install=DEFAULT_INSTALL):
     ensure_dk_data(install)
-    acquire_source(SDL2, "https://github.com/libsdl-org/SDL.git", SDL2_TAG, SDL2_REVISION)
-    patch_sdl2_windows_video()
-    acquire_source(SDL2_MIXER, "https://github.com/libsdl-org/SDL_mixer.git",
-                   SDL2_MIXER_TAG, SDL2_MIXER_REVISION)
+    acquire_source(SDL3, "https://github.com/libsdl-org/SDL.git", SDL3_TAG, SDL3_REVISION)
+    acquire_source(SDL3_MIXER, "https://github.com/libsdl-org/SDL_mixer.git",
+                   SDL3_MIXER_TAG, SDL3_MIXER_REVISION)
     prepare_libsmacker()
     ensure_anet()
     cmake = cmake_path()
@@ -384,9 +359,12 @@ def build(targets=None, parallel=None, generator="vs2022", config="Release", ski
             raise RuntimeError("Ninja executable not found on PATH or in Visual Studio BuildTools.")
         build_dir = BUILD_NINJA
         env = msvc_x64_env()
-        configured = (build_dir / "CMakeCache.txt").is_file() and (build_dir / f"build-{config}.ninja").is_file()
-        if not skip_configure or not configured:
+        ninja_cache = build_dir / "CMakeCache.txt"
+        configured = ninja_cache.is_file() and (build_dir / f"build-{config}.ninja").is_file()
+        stale_sdl2 = configured and "dependencies/SDL2" in ninja_cache.read_text(encoding="utf-8")
+        if not skip_configure or not configured or stale_sdl2:
             run([cmake, "-S", ROOT, "-B", build_dir, "-G", "Ninja Multi-Config",
+                 *(["--fresh"] if stale_sdl2 else []),
                  f"-DCMAKE_MAKE_PROGRAM={ninja}", "-DCMAKE_CXX_COMPILER=cl",
                  "-DCMAKE_POLICY_DEFAULT_CMP0141=NEW", "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded"],
                 env=env, timeout=180)
@@ -400,10 +378,12 @@ def build(targets=None, parallel=None, generator="vs2022", config="Release", ski
     configured = cache.is_file()
     platform = "CMAKE_GENERATOR_PLATFORM:INTERNAL=x64"
     native_cache = configured and platform in cache.read_text(encoding="utf-8").splitlines()
-    need_configure = not skip_configure or not native_cache
+    # A cache configured before the SDL3 move still holds SDL2 checks.
+    stale_sdl2 = configured and "dependencies/SDL2" in cache.read_text(encoding="utf-8")
+    need_configure = not skip_configure or not native_cache or stale_sdl2
     if need_configure:
         configure = [cmake, "-S", ROOT, "-B", build_dir, "-G", "Visual Studio 17 2022", "-A", "x64"]
-        if configured and not native_cache:
+        if configured and (not native_cache or stale_sdl2):
             configure.append("--fresh")
         run(configure, timeout=180)
     command = [cmake, "--build", build_dir, "--config", config, "--parallel", str(jobs)]

@@ -1,6 +1,6 @@
 #include "movie_backend.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <smacker.h>
 
 #include <algorithm>
@@ -245,12 +245,12 @@ bool Movie::step(bool first) {
         return false;
     }
     index_ = index;
-    if (first) started_ms_ = SDL_GetTicks64();
+    if (first) started_ms_ = SDL_GetTicks();
     return true;
 }
 
 bool Movie::frame_elapsed() const noexcept {
-    return (SDL_GetTicks64() - started_ms_) * 1000 >=
+    return (SDL_GetTicks() - started_ms_) * 1000 >=
            static_cast<std::uint64_t>(frame_us_) * (index_ + 1);
 }
 

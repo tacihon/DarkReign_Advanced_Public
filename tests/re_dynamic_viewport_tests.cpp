@@ -1,3 +1,4 @@
+#include "audio_backend.h"
 #include "backbuf.h"
 #include "build.h"
 #include "display.h"
@@ -27,14 +28,14 @@
 #include <Windows.h>
 
 #pragma warning(push, 3)
-#include <SDL.h>
-#include <SDL_mixer.h>
-#include <SDL_opengl.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
 #pragma warning(pop)
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -529,7 +530,7 @@ bool CheckDistortions(TILE_BITMAP* bitmap, const std::filesystem::path& graphics
 }
 
 bool CheckPositionalAudio(const std::filesystem::path& sound_dir) {
-    REQUIRE(SDL_setenv("SDL_AUDIODRIVER", "dummy", 1) == 0);
+    REQUIRE(SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy"));
     REQUIRE(PackMan_Init());
     const auto saved_settings = tactics_settings;
     const struct Teardown {
@@ -555,28 +556,28 @@ bool CheckPositionalAudio(const std::filesystem::path& sound_dir) {
     Map_ScrollTo(0, 0);
 
     std::atomic<std::uint32_t> peaks{};
-    Mix_SetPostMix([](void* context, Uint8* stream, int length) {
+    REQUIRE(dk::audio::set_output_observer([](void* context, const float* pcm, int samples, int channels) {
         auto& output = *static_cast<std::atomic<std::uint32_t>*>(context);
-        const auto* samples = reinterpret_cast<const Sint16*>(stream);
+        if (channels < 2) return;
         int left = 0, right = 0;
-        for (int i = 0; i + 1 < length / static_cast<int>(sizeof(Sint16)); i += 2) {
-            left = std::max(left, std::abs(samples[i]));
-            right = std::max(right, std::abs(samples[i + 1]));
+        for (int i = 0; i + 1 < samples; i += channels) {
+            left = std::max(left, static_cast<int>(std::min(std::abs(pcm[i]), 1.0f) * 32767.0f));
+            right = std::max(right, static_cast<int>(std::min(std::abs(pcm[i + 1]), 1.0f) * 32767.0f));
         }
         if (left || right) output.store((static_cast<std::uint32_t>(left) << 16) | static_cast<std::uint32_t>(right));
-    }, &peaks);
+    }, &peaks));
     const struct Unregister {
-        ~Unregister() { Mix_SetPostMix(nullptr, nullptr); }
+        ~Unregister() { dk::audio::set_output_observer(nullptr, nullptr); }
     } unregister;
 
     const auto play = [&](int x, int y, int pan_direction) {
         auto& fog = low_fog_grids[g_viewing_team][y][x];
         fog = 0x8000;
-        REQUIRE(IGI_PlayEffectAtLocation(&effect, x, y, -1) == 0 && !Mix_Playing(-1));
+        REQUIRE(IGI_PlayEffectAtLocation(&effect, x, y, -1) == 0 && !dk::audio::any_voice_playing());
         fog = 0xFFFF;
         peaks = 0;
         SDL_Delay(210); // The same sample is rate-limited to one start per 200 ms.
-        REQUIRE(IGI_PlayEffectAtLocation(&effect, x, y, -1) == 1 && Mix_Playing(-1));
+        REQUIRE(IGI_PlayEffectAtLocation(&effect, x, y, -1) == 1 && dk::audio::any_voice_playing());
         for (int i = 0; i < 50 && !peaks.load(); ++i) SDL_Delay(10);
         const auto mixed = peaks.load();
         const int left = static_cast<int>(mixed >> 16);
@@ -597,7 +598,7 @@ bool CheckPositionalAudio(const std::filesystem::path& sound_dir) {
     tactics_settings.sound_effect_radius = 3;
     auto& stock_edge = low_fog_grids[g_viewing_team][18][18];
     stock_edge = 0xFFFF;
-    REQUIRE(IGI_PlayEffectAtLocation(&effect, 18, 18, -1) == 0 && !Mix_Playing(-1));
+    REQUIRE(IGI_PlayEffectAtLocation(&effect, 18, 18, -1) == 0 && !dk::audio::any_voice_playing());
     return true;
 }
 
@@ -850,7 +851,7 @@ bool CheckLiveResize(HWND hwnd, SDL_Window* window, TILE_BITMAP* bitmap) {
     SDL_SetWindowSize(window, 853, 571);
     REQUIRE(Video_PumpEvents(false, nullptr));
     int dw{}, dh{};
-    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window, &dw, &dh);
     REQUIRE(bitmap->width != dw || bitmap->height != dh);
 
     static HWND resize_window{};
@@ -877,7 +878,7 @@ bool CheckLiveResize(HWND hwnd, SDL_Window* window, TILE_BITMAP* bitmap) {
     const int width = outer.right - outer.left - client.right + 871;
     const int height = outer.bottom - outer.top - client.bottom + 581;
     REQUIRE(SetWindowPos(hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE));
-    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window, &dw, &dh);
     REQUIRE(calls == 1 && presented);
     REQUIRE(bitmap->width == dw && bitmap->height == dh && bitmap->pixels == Video_OffScreenPtr());
     REQUIRE(!Video_PollGameplayResize(nullptr, nullptr));
@@ -915,7 +916,7 @@ bool CheckFramebuffer() {
     REQUIRE(Video_PumpEvents(false, nullptr));
     REQUIRE(!Video_PollGameplayResize(nullptr, nullptr));
     int dw{}, dh{};
-    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window, &dw, &dh);
     REQUIRE(dw > 640 && dh > 480);
     Video_SetDynamicGameplayMode(true);
     Backbuf_SyncToVideo();
@@ -931,7 +932,7 @@ bool CheckFramebuffer() {
     SDL_SetWindowSize(window, 837, 563);
     REQUIRE(Video_PumpEvents(false, nullptr));
     int width{}, height{};
-    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window, &dw, &dh);
     REQUIRE(Video_PollGameplayResize(&width, &height) && width == dw && height == dh);
     REQUIRE(!Video_PollGameplayResize(nullptr, nullptr));
     REQUIRE(Video_ResizeFrame(width, height));
@@ -979,7 +980,7 @@ bool CheckScaledFramebuffer() {
     REQUIRE(bitmap && bitmap->width == 640 && bitmap->height == 480);
 
     int dw{}, dh{};
-    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window, &dw, &dh);
     REQUIRE(dw > 640 && dh > 480);
     Video_SetDynamicGameplayMode(true);
     Backbuf_SyncToVideo();
@@ -989,7 +990,7 @@ bool CheckScaledFramebuffer() {
     const auto apply_queued_resize = [&](int window_w, int window_h, int frame_w, int frame_h) {
         SDL_SetWindowSize(window, window_w, window_h);
         REQUIRE(Video_PumpEvents(false, nullptr));
-        SDL_GL_GetDrawableSize(window, &dw, &dh);
+        SDL_GetWindowSizeInPixels(window, &dw, &dh);
         REQUIRE(frame_w == (std::max)(640, dw / 2) && frame_h == (std::max)(480, dh / 2));
         int width{}, height{};
         REQUIRE(Video_PollGameplayResize(&width, &height) && width == frame_w && height == frame_h);
@@ -1012,7 +1013,7 @@ bool CheckScaledFramebuffer() {
     const int width = outer.right - outer.left - client.right + 1440;
     const int height = outer.bottom - outer.top - client.bottom + 1024;
     REQUIRE(SetWindowPos(hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE));
-    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window, &dw, &dh);
     REQUIRE(dw / 2 > 640 && dh / 2 > 480);
     REQUIRE(live_calls == 1 && bitmap->width == dw / 2 && bitmap->height == dh / 2);
     REQUIRE(Video_PumpEvents(false, nullptr));

@@ -47,4 +47,10 @@ bool finish_movie_audio();
 bool movie_audio_pending() noexcept;
 void end_movie_audio() noexcept;
 
+// Diagnostics for tests: whether any voice is audible, and a view of the final
+// mixed output (interleaved float samples) on the audio thread.
+bool any_voice_playing() noexcept;
+using OutputObserver = void (*)(void* context, const float* pcm, int samples, int channels);
+bool set_output_observer(OutputObserver observer, void* context) noexcept;
+
 } // namespace dk::audio

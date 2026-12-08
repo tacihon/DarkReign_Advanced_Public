@@ -9,7 +9,7 @@
 #else
 #include "dk_platform_posix.h"
 #include <unistd.h>
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #endif
 #include <cstdlib>
 #ifdef _WIN32
@@ -1230,7 +1230,7 @@ int Tactics_ProcessWinMessages() {
 #ifdef _WIN32
     const auto thread_id = GetCurrentThreadId();
 #else
-    const auto thread_id = static_cast<std::uint32_t>(SDL_ThreadID());
+    const auto thread_id = static_cast<std::uint32_t>(SDL_GetCurrentThreadID());
 #endif
     // Graph_PageUpdate also pumps messages; leave the modal resize loop in charge.
     if (thread_id == Video_MainThreadId() && live_resize_redraw)

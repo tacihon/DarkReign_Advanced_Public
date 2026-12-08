@@ -2,7 +2,7 @@
 
 #include "dk_globals.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include <bit>
 
@@ -10,7 +10,7 @@ namespace dk {
 namespace {
 
 int ticks() {
-    return std::bit_cast<int>(static_cast<std::uint32_t>(SDL_GetTicks64() / 10));
+    return std::bit_cast<int>(static_cast<std::uint32_t>(SDL_GetTicks() / 10));
 }
 
 int difference(int lhs, int rhs) {
@@ -51,7 +51,7 @@ int Timer_Get() {
 
 // 0x00471B40
 std::uint32_t Timer_get_ms() {
-    return SDL_GetTicks();
+    return static_cast<std::uint32_t>(SDL_GetTicks());
 }
 
 // 0x00471B50
@@ -82,8 +82,8 @@ int Timer_CyclesDoneNoReset(std::uint32_t start, std::uint32_t delay) {
 
 // 0x00471BE0
 void Timer_Wait(std::uint32_t delay) {
-    const auto start = SDL_GetTicks64();
-    while (SDL_GetTicks64() - start <= delay) SDL_Delay(1);
+    const auto start = SDL_GetTicks();
+    while (SDL_GetTicks() - start <= delay) SDL_Delay(1);
 }
 
 } // namespace dk

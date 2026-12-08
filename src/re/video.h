@@ -18,7 +18,7 @@ namespace dk {
 using VideoDirectDraw = void (*)(void* pixels, int pitch, int height, void* context);
 using VideoLiveResizeCallback = void (*)(int width, int height);
 
-// SDL2 window & event lifecycle helpers (used by Tactics_WinMain / Tactics_ProcessWinMessages).
+// SDL3 window & event lifecycle helpers (used by Tactics_WinMain / Tactics_ProcessWinMessages).
 HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const char* title, int show);
 void Video_DestroyWindow();
 bool Video_HasSDLWindow() noexcept;
@@ -34,7 +34,7 @@ bool Video_UsesFullscreenMovieMode() noexcept;
 void Video_ToggleFullscreen();
 void Video_ServicePendingPresent();
 
-// Pumps SDL2 events on the main thread. Returns false when quit was requested.
+// Pumps SDL3 events on the main thread. Returns false when quit was requested.
 // Calls on_focus_change(focused) whenever focus is gained/lost or window is minimized/restored.
 bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused));
 #ifdef DARKREIGN_PORTMASTER

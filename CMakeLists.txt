@@ -197,7 +197,9 @@ if(WIN32)
 endif()
 
 if(WIN32)
-add_compile_options(/W4 /WX /Z7 $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
+# Sources are UTF-8. Without /utf-8, MSVC reads them in the system code page and
+# non-English Windows (e.g. Korean CP949) fails with C4819 under /WX.
+add_compile_options(/utf-8 /W4 /WX /Z7 $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
 if(CMAKE_GENERATOR MATCHES "Visual Studio")
     # Compile multiple translation units in parallel within each MSBuild project.
     add_compile_options(/MP)

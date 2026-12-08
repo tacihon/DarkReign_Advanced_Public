@@ -7,7 +7,7 @@
 #include <mmsystem.h>
 #else
 #include "dk_platform_posix.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #endif
 #include "mlstring.h"
 
@@ -223,7 +223,7 @@ bool copy_to_clipboard(int allocation_line, int lock_line) {
     return true;
 #else
     (void)lock_line;
-    if (SDL_SetClipboardText(edit_buffer()) == 0) return true;
+    if (SDL_SetClipboardText(edit_buffer())) return true;
     log_edit(io_edit_file, allocation_line, SDL_GetError());
     return false;
 #endif

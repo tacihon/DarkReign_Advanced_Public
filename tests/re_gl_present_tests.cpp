@@ -4,8 +4,9 @@
 #include "video_gl.h"
 
 #pragma warning(push, 3)
-#include <SDL.h>
-#include <SDL_opengl.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <SDL3/SDL_opengl.h>
 #pragma warning(pop)
 
 #include <array>
@@ -64,7 +65,7 @@ bool Readback(bool& core_available) {
                      SDL_GL_GetProcAddress("wglCreateContextAttribsARB");
     const auto original_context = SDL_GL_GetCurrentContext();
     int w{}, h{};
-    SDL_GL_GetDrawableSize(window.handle, &w, &h);
+    SDL_GetWindowSizeInPixels(window.handle, &w, &h);
 
     constexpr std::uint32_t corners[]{0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00};
     auto viewport = FitViewport(2, 2, w, h);
@@ -107,12 +108,12 @@ bool Refusal(bool core_available) {
     std::string info, error;
     const Window window{core_available ?
         Presenter::CreateGlWindow("Dark Reign GL refusal", 64, 64, SDL_WINDOW_HIDDEN, error) :
-        SDL_CreateWindow("Dark Reign GL refusal", 0, 0, 64, 64, SDL_WINDOW_HIDDEN)};
+        SDL_CreateWindow("Dark Reign GL refusal", 64, 64, SDL_WINDOW_HIDDEN)};
     REQUIRE(window.handle);
     if (core_available) {
-        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) == 0);
-        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3) == 0);
-        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE) == 0);
+        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3));
+        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3));
+        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE));
     }
     Context context;
     const bool opened = context.Open(window.handle, info, error);
@@ -184,7 +185,7 @@ bool VideoLifecycle() {
     REQUIRE(dk::Video_PumpEvents(false, nullptr));
     REQUIRE(UploadStartsWith(0xFF0000FF));
     int w{}, h{};
-    SDL_GL_GetDrawableSize(window, &w, &h);
+    SDL_GetWindowSizeInPixels(window, &w, &h);
     const auto aspect = FitViewport(640, 480, w, h);
     std::array<GLint, 4> viewport{};
     glGetIntegerv(GL_VIEWPORT, viewport.data());
@@ -214,11 +215,11 @@ bool VideoLifecycle() {
     REQUIRE(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED);
     REQUIRE(dk::Video_Init(hwnd, 640, 480, 16, 1));
     REQUIRE(!dk::Video_StartupPresentFailed());
-    REQUIRE(SDL_GL_MakeCurrent(window, nullptr) == 0);
+    REQUIRE(SDL_GL_MakeCurrent(window, nullptr));
     SDL_RestoreWindow(window);
     dk::Video_ServicePendingPresent();
     REQUIRE(dk::Video_StartupPresentFailed());
-    REQUIRE(SDL_GL_MakeCurrent(window, context) == 0);
+    REQUIRE(SDL_GL_MakeCurrent(window, context));
     dk::Video_Change_BitDepth(8);
     REQUIRE(dk::Video_Ok() && dk::Video_StartupPresentFailed());
 
@@ -241,8 +242,8 @@ bool CheckWindowMode(const dk::sdl_video::Config& config) {
     REQUIRE(hwnd && window);
 
     const auto check_windowed = [&] {
-        constexpr Uint32 mode_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE;
-        const Uint32 expected = config.borderless ? SDL_WINDOW_BORDERLESS : SDL_WINDOW_RESIZABLE;
+        constexpr SDL_WindowFlags mode_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE;
+        const SDL_WindowFlags expected = config.borderless ? SDL_WINDOW_BORDERLESS : SDL_WINDOW_RESIZABLE;
         REQUIRE((SDL_GetWindowFlags(window) & mode_flags) == expected);
         const auto frame_style = GetWindowLongPtrW(hwnd, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME);
         REQUIRE(frame_style == (config.borderless ? 0 : (WS_CAPTION | WS_THICKFRAME)));
@@ -253,11 +254,12 @@ bool CheckWindowMode(const dk::sdl_video::Config& config) {
     };
     const auto alt_enter = [&] {
         SDL_Event event{};
-        event.type = SDL_KEYDOWN;
+        event.type = SDL_EVENT_KEY_DOWN;
         event.key.windowID = SDL_GetWindowID(window);
-        event.key.keysym.sym = SDLK_RETURN;
-        event.key.keysym.mod = KMOD_LALT;
-        REQUIRE(SDL_PushEvent(&event) == 1);
+        event.key.key = SDLK_RETURN;
+        event.key.mod = SDL_KMOD_LALT;
+        event.key.down = true;
+        REQUIRE(SDL_PushEvent(&event));
         REQUIRE(dk::Video_PumpEvents(false, nullptr));
         return true;
     };
@@ -266,7 +268,7 @@ bool CheckWindowMode(const dk::sdl_video::Config& config) {
         REQUIRE(check_windowed());
         REQUIRE(alt_enter());
     }
-    REQUIRE((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
+    REQUIRE((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == SDL_WINDOW_FULLSCREEN);
     REQUIRE(alt_enter());
     REQUIRE(check_windowed());
     return true;
@@ -280,7 +282,7 @@ void standalone_startup_stage(const char*) {}
 
 int main() {
     SDL_SetMainReady();
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "BLOCKED: SDL video initialization: %s\n", SDL_GetError());
         return 1;
     }

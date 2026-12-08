@@ -23,10 +23,8 @@
 #endif
 
 #pragma warning(push, 3)
-#include <SDL.h>
-#ifdef _WIN32
-#include <SDL_syswm.h>
-#endif
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h> // SDL_SetMainReady, SDL_RegisterApp (SDL_MAIN_HANDLED)
 #pragma warning(pop)
 
 #include <algorithm>
@@ -44,7 +42,7 @@ namespace dk {
 namespace {
 
 // The pinned PE extractor scans this file for literal VAs. Keep the original
-// video string inventory stable even though SDL2 no longer uses these strings.
+// video string inventory stable even though SDL3 no longer uses these strings.
 // 0x005C7BB0 0x005C7BDC 0x005C7C00 0x005C7C04 0x005C7C24 0x005C7C50 0x005C7C64
 // 0x005C7C84 0x005C7C9C 0x005C7CC0 0x005C7CC8 0x005C7CEC 0x005C7CF4 0x005C7D18 0x005C7D3C
 // 0x005C7D44 0x005C7D68 0x005C7D90 0x005C7DA4 0x005C7DC8 0x005C7DF0 0x005C7E0C 0x005C7E30
@@ -144,8 +142,8 @@ struct SdlState {
 SdlState g_sdl;
 
 #ifdef DARKREIGN_PORTMASTER
-SDL_GameController* controller{};
-SDL_JoystickID controller_id = -1;
+SDL_Gamepad* controller{};
+SDL_JoystickID controller_id = 0;
 bool controller_subsystem{};
 HandheldFocusCallbacks pad_focus;
 CameraIntent camera_intent{};
@@ -167,15 +165,15 @@ void MoveHandheldPointer(PadPoint point) {
 void PushOskKey(SDL_Keycode key) {
     if (!g_sdl.window) return;
     SDL_Event event{};
-    event.key.type = SDL_KEYDOWN;
-    event.key.timestamp = SDL_GetTicks();
+    event.key.type = SDL_EVENT_KEY_DOWN;
+    event.key.timestamp = SDL_GetTicksNS();
     event.key.windowID = SDL_GetWindowID(g_sdl.window);
-    event.key.state = SDL_PRESSED;
-    event.key.keysym.sym = key;
-    event.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+    event.key.down = true;
+    event.key.key = key;
+    event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
     SDL_PushEvent(&event);
-    event.key.type = SDL_KEYUP;
-    event.key.state = SDL_RELEASED;
+    event.key.type = SDL_EVENT_KEY_UP;
+    event.key.down = false;
     SDL_PushEvent(&event);
 }
 
@@ -191,7 +189,7 @@ HandheldInput handheld({
         int x{}, y{};
         unsigned buttons{};
         Mouse_Current(&x, &y, &buttons);
-        Mouse_HandleButton(left, down, SDL_GetTicks(), x, y);
+        Mouse_HandleButton(left, down, static_cast<Uint32>(SDL_GetTicks()), x, y);
     },
     [](PadAction action) {
         if (Input_TextFocused()) {
@@ -231,55 +229,64 @@ HandheldInput handheld({
 });
 HandheldController controller_mapping(handheld);
 
-void OpenController(int index) {
-    if (controller || !SDL_IsGameController(index)) return;
-    controller = SDL_GameControllerOpen(index);
-    if (controller) controller_id = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
+void OpenController(SDL_JoystickID id) {
+    if (controller || !SDL_IsGamepad(id)) return;
+    controller = SDL_OpenGamepad(id);
+    if (controller) controller_id = SDL_GetGamepadID(controller);
+}
+
+void OpenFirstController() {
+    int count{};
+    if (auto* ids = SDL_GetGamepads(&count)) {
+        for (int i = 0; i < count && !controller; ++i) OpenController(ids[i]);
+        SDL_free(ids);
+    }
 }
 
 void CloseController() {
-    if (controller) SDL_GameControllerClose(controller);
+    if (controller) SDL_CloseGamepad(controller);
     controller = nullptr;
-    controller_id = -1;
+    controller_id = 0;
     controller_mapping.reset();
     camera_intent = {};
 }
 
 void HandleController(const SDL_Event& event) {
-    if (event.type == SDL_CONTROLLERDEVICEADDED) {
-        OpenController(event.cdevice.which);
-    } else if (event.type == SDL_CONTROLLERDEVICEREMOVED && event.cdevice.which == controller_id) {
+    if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
+        OpenController(event.gdevice.which);
+    } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED && event.gdevice.which == controller_id) {
         CloseController();
-        for (int i = 0; i < SDL_NumJoysticks() && !controller; ++i) OpenController(i);
-    } else if (event.type == SDL_CONTROLLERDEVICEREMAPPED && event.cdevice.which == controller_id) {
+        OpenFirstController();
+    } else if (event.type == SDL_EVENT_GAMEPAD_REMAPPED && event.gdevice.which == controller_id) {
         controller_mapping.reset();
-    } else if (controller && event.type == SDL_CONTROLLERAXISMOTION && event.caxis.which == controller_id) {
-        const auto axis = [](SDL_GameControllerAxis which) { return SDL_GameControllerGetAxis(controller, which); };
-        switch (event.caxis.axis) {
-        case SDL_CONTROLLER_AXIS_LEFTX: case SDL_CONTROLLER_AXIS_LEFTY:
-            handheld.axis(false, axis(SDL_CONTROLLER_AXIS_LEFTX), axis(SDL_CONTROLLER_AXIS_LEFTY)); break;
-        case SDL_CONTROLLER_AXIS_RIGHTX: case SDL_CONTROLLER_AXIS_RIGHTY:
-            handheld.axis(true, axis(SDL_CONTROLLER_AXIS_RIGHTX), axis(SDL_CONTROLLER_AXIS_RIGHTY)); break;
-        case SDL_CONTROLLER_AXIS_TRIGGERLEFT: case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
+    } else if (controller && event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && event.gaxis.which == controller_id) {
+        const auto axis = [](SDL_GamepadAxis which) { return SDL_GetGamepadAxis(controller, which); };
+        switch (event.gaxis.axis) {
+        case SDL_GAMEPAD_AXIS_LEFTX: case SDL_GAMEPAD_AXIS_LEFTY:
+            handheld.axis(false, axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY)); break;
+        case SDL_GAMEPAD_AXIS_RIGHTX: case SDL_GAMEPAD_AXIS_RIGHTY:
+            handheld.axis(true, axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY)); break;
+        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
             // SDL reports both analog triggers and buttons mapped as triggers as axis events.
-            controller_mapping.trigger(event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT, event.caxis.value,
+            controller_mapping.trigger(event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER, event.gaxis.value,
                                        HandheldOptionEnabled(HandheldOption::swap_shoulders));
             break;
         default: break;
         }
-    } else if (controller && (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP) &&
-               event.cbutton.which == controller_id) {
-        constexpr SDL_GameControllerButton buttons[]{
-            SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_DPAD_UP,
-            SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
-            SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
-            SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
-            SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+    } else if (controller && (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
+               event.gbutton.which == controller_id) {
+        // SDL3 names face buttons by position: SOUTH/EAST/WEST/NORTH were A/B/X/Y.
+        constexpr SDL_GamepadButton buttons[]{
+            SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_DPAD_UP,
+            SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+            SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+            SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
+            SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
         };
         static_assert(std::size(buttons) == static_cast<unsigned>(PadButton::count));
         for (unsigned i = 0; i < std::size(buttons); ++i) {
-            if (event.cbutton.button == buttons[i]) {
-                controller_mapping.button(static_cast<PadButton>(i), event.type == SDL_CONTROLLERBUTTONDOWN,
+            if (event.gbutton.button == buttons[i]) {
+                controller_mapping.button(static_cast<PadButton>(i), event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN,
                                           HandheldOptionEnabled(HandheldOption::swap_shoulders),
                                           HandheldOptionEnabled(HandheldOption::swap_face_buttons));
                 break;
@@ -289,7 +296,7 @@ void HandleController(const SDL_Event& event) {
 }
 
 void AdvanceController() {
-    const auto now = SDL_GetTicks64();
+    const auto now = SDL_GetTicks();
     const double seconds = previous_controller_ticks ? (now - previous_controller_ticks) / 1000.0 : 0.0;
     previous_controller_ticks = now;
     if (!controller || touch.active()) return;
@@ -313,7 +320,7 @@ std::uint32_t current_video_thread() noexcept {
 #ifdef _WIN32
     return GetCurrentThreadId();
 #else
-    return static_cast<std::uint32_t>(SDL_ThreadID());
+    return static_cast<std::uint32_t>(SDL_GetCurrentThreadID());
 #endif
 }
 
@@ -333,7 +340,10 @@ bool cursor_position(POINT* point) {
 #ifdef _WIN32
     return GetCursorPos(point) != FALSE;
 #else
-    SDL_GetMouseState(&point->x, &point->y);
+    float x{}, y{};
+    SDL_GetMouseState(&x, &y);
+    point->x = static_cast<int>(x);
+    point->y = static_cast<int>(y);
     return g_sdl.window != nullptr;
 #endif
 }
@@ -371,7 +381,7 @@ void warp_cursor(int x, int y) {
 #ifdef _WIN32
     SetCursorPos(x, y);
 #else
-    SDL_WarpMouseInWindow(g_sdl.window, x, y);
+    SDL_WarpMouseInWindow(g_sdl.window, static_cast<float>(x), static_cast<float>(y));
 #endif
 }
 
@@ -405,7 +415,7 @@ bool update_window_rect_locked() {
     if (!g_sdl.window || (SDL_GetWindowFlags(g_sdl.window) & SDL_WINDOW_MINIMIZED)) return false;
 
     int drawable_w{}, drawable_h{};
-    SDL_GL_GetDrawableSize(g_sdl.window, &drawable_w, &drawable_h);
+    SDL_GetWindowSizeInPixels(g_sdl.window, &drawable_w, &drawable_h);
     RECT client{};
     if (drawable_w <= 0 || drawable_h <= 0 || !client_rect(&client) ||
         client.right <= 0 || client.bottom <= 0) return false;
@@ -501,10 +511,10 @@ void recapture_mouse() {
     }
 
     g_sdl.mouse_released.store(false, std::memory_order_relaxed);
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_HideCursor();
     if (Video_WindowHasFocus()) Mouse_Acquire();
     if (have_position) Mouse_SetPosition(point.x, point.y);
-    standalone_startup_stage("SDL2 mouse recaptured");
+    standalone_startup_stage("SDL3 mouse recaptured");
 }
 
 BOOL WINAPI get_uncaptured_cursor_position(POINT* point) {
@@ -527,7 +537,7 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     // pending frame and the last valid cursor transform until it is restored.
     if (!is_main_thread() || !update_window_rect_locked()) return true;
     if (pace_flip && g_sdl.presenter.SwapInterval() == 0) {
-        const Uint64 now = SDL_GetTicks64();
+        const Uint64 now = SDL_GetTicks();
         if (g_sdl.last_present_ticks != 0 && now - g_sdl.last_present_ticks < kUnsyncedFrameIntervalMs) {
             SDL_Delay(static_cast<Uint32>(kUnsyncedFrameIntervalMs - (now - g_sdl.last_present_ticks)));
         }
@@ -541,7 +551,7 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     }
     g_sdl.first_frame_presented = true;
     g_sdl.present_dirty = false;
-    g_sdl.last_present_ticks = SDL_GetTicks64();
+    g_sdl.last_present_ticks = SDL_GetTicks();
     return true;
 }
 
@@ -557,7 +567,7 @@ void finish_title_drag(HWND window) {
                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE};
         CallWindowProcW(g_sdl.window_proc, window, WM_WINDOWPOSCHANGED, 0,
                         reinterpret_cast<LPARAM>(&position));
-        standalone_startup_stage("SDL2 title-bar move synchronized");
+        standalone_startup_stage("SDL3 title-bar move synchronized");
     }
 }
 
@@ -573,7 +583,7 @@ LRESULT CALLBACK video_window_proc(HWND window, UINT message, WPARAM wparam, LPA
         if (wparam != SIZE_MINIMIZED && g_sdl.dynamic_gameplay_mode &&
             g_sdl.live_resize_callback && !g_sdl.in_live_resize) {
             int dw{}, dh{};
-            SDL_GL_GetDrawableSize(g_sdl.window, &dw, &dh);
+            SDL_GetWindowSizeInPixels(g_sdl.window, &dw, &dh);
             const auto [target_w, target_h] = gameplay_frame_size_for_drawable(dw, dh);
             if (target_w != g_sdl.frame_width || target_h != g_sdl.frame_height) {
                 const LiveResizeGuard guard;
@@ -739,7 +749,7 @@ void destroy_window_locked() {
 #ifdef DARKREIGN_PORTMASTER
     CloseController();
     if (controller_subsystem) {
-        SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         controller_subsystem = false;
         previous_controller_ticks = 0;
     }
@@ -867,7 +877,7 @@ void Video_ScaleIndexedRectToArgb(std::uint32_t* dst_argb, std::uint8_t* dst_ind
     }
 }
 
-// --- SDL2 Window & Event Lifecycle ---
+// --- SDL3 Window & Event Lifecycle ---
 
 HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const char* title, int show) {
     std::unique_lock<std::mutex> lock(g_sdl.mutex);
@@ -885,7 +895,7 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
     SDL_SetMainReady();
 #ifdef _WIN32
     if (class_name && *class_name && !g_sdl.app_registered) {
-        if (SDL_RegisterApp(const_cast<char*>(class_name), CS_VREDRAW | CS_HREDRAW, instance) == 0) {
+        if (SDL_RegisterApp(class_name, CS_VREDRAW | CS_HREDRAW, instance)) {
             g_sdl.app_registered = true;
         }
     }
@@ -898,7 +908,7 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
 #ifdef DARKREIGN_PORTMASTER
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 #endif
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             return fail(std::string("SDL_InitSubSystem(SDL_INIT_VIDEO): ") + SDL_GetError());
         }
         g_sdl.sdl_video_initialized = true;
@@ -907,12 +917,13 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
     const auto& cfg = sdl_video::GetConfig();
     const int scale = std::clamp(cfg.scale, 1, 4);
     if (cfg.no_mouse_capture) SDL_SetHintWithPriority(SDL_HINT_MOUSE_AUTO_CAPTURE, "0", SDL_HINT_OVERRIDE);
-    Uint32 flags = SDL_WINDOW_SHOWN;
+    SDL_WindowFlags flags = 0;
     if (cfg.borderless && !cfg.fullscreen) {
         flags |= SDL_WINDOW_BORDERLESS;
     } else {
         flags |= SDL_WINDOW_RESIZABLE;
-        if (cfg.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        // SDL3 fullscreen without an exclusive mode is the desktop (borderless) kind.
+        if (cfg.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
     }
 
     std::string info, error;
@@ -921,10 +932,10 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
     if (!g_sdl.window || !g_sdl.presenter.Open(g_sdl.window, info, error)) return fail(error);
     standalone_startup_stage(info.c_str());
 #ifdef DARKREIGN_PORTMASTER
-    SDL_StopTextInput();
-    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) {
+    SDL_StopTextInput(g_sdl.window);
+    if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         controller_subsystem = true;
-        for (int i = 0; i < SDL_NumJoysticks() && !controller; ++i) OpenController(i);
+        OpenFirstController();
     } else {
         std::fprintf(stderr, "SDL game controller: %s\n", SDL_GetError());
     }
@@ -934,19 +945,18 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
     SDL_SetWindowMinimumSize(g_sdl.window, 640, 480);
 
 #ifdef _WIN32
-    SDL_SysWMinfo wm{};
-    SDL_VERSION(&wm.version);
-    if (!SDL_GetWindowWMInfo(g_sdl.window, &wm)) {
-        return fail(std::string("SDL_GetWindowWMInfo: ") + SDL_GetError());
+    g_sdl.hwnd = static_cast<HWND>(SDL_GetPointerProperty(
+        SDL_GetWindowProperties(g_sdl.window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    if (!g_sdl.hwnd) {
+        return fail(std::string("SDL_PROP_WINDOW_WIN32_HWND_POINTER: ") + SDL_GetError());
     }
 
-    g_sdl.hwnd = wm.info.win.window;
     g_sdl.window_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
         g_sdl.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&video_window_proc)));
     if (!g_sdl.window_proc) {
         return fail("SetWindowLongPtrW: Win32 error " + std::to_string(GetLastError()));
     }
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_HideCursor();
     g_sdl.uncaptured_cursor.store(cfg.no_mouse_capture, std::memory_order_release);
     if (instance && g_sdl.hwnd) {
         if (HICON icon = LoadIconA(instance, original_data::str_005C63D8)) {
@@ -959,7 +969,7 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
     }
 #else
     g_sdl.hwnd = reinterpret_cast<HWND>(g_sdl.window);
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_HideCursor();
     g_sdl.uncaptured_cursor.store(cfg.no_mouse_capture, std::memory_order_release);
 #endif
     update_window_rect_locked();
@@ -1017,8 +1027,8 @@ int flip_pages_locked() {
 }
 
 void Video_SetRelativeMouse(bool enabled) {
-    if (is_main_thread() && g_sdl.window && (SDL_GetRelativeMouseMode() == SDL_TRUE) != enabled)
-        SDL_SetRelativeMouseMode(enabled ? SDL_TRUE : SDL_FALSE);
+    if (is_main_thread() && g_sdl.window && SDL_GetWindowRelativeMouseMode(g_sdl.window) != enabled)
+        SDL_SetWindowRelativeMouseMode(g_sdl.window, enabled);
 }
 
 bool Video_GetMouseCursor(POINT* point) {
@@ -1059,11 +1069,11 @@ bool Video_ReleaseMouse() {
 #endif
     Mouse_Unacquire();
     Mouse_ResetButtons();
-    SDL_SetWindowMouseGrab(g_sdl.window, SDL_FALSE);
-    SDL_CaptureMouse(SDL_FALSE);
+    SDL_SetWindowMouseGrab(g_sdl.window, false);
+    SDL_CaptureMouse(false);
     if (move_pointer) warp_cursor(desktop_cursor.x, desktop_cursor.y);
-    SDL_ShowCursor(SDL_ENABLE);
-    standalone_startup_stage("SDL2 mouse released");
+    SDL_ShowCursor();
+    standalone_startup_stage("SDL3 mouse released");
     return true;
 }
 
@@ -1073,15 +1083,14 @@ void Video_ToggleFullscreen() {
     // SDL can send WM_SIZE synchronously while the video mutex is held.
     const LiveResizeGuard guard;
     g_sdl.borderless_fullscreen = !g_sdl.borderless_fullscreen;
-    const Uint32 flag = g_sdl.borderless_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0U;
-    if (SDL_SetWindowFullscreen(g_sdl.window, flag) != 0) {
+    if (!SDL_SetWindowFullscreen(g_sdl.window, g_sdl.borderless_fullscreen)) {
         g_sdl.borderless_fullscreen = !g_sdl.borderless_fullscreen;
         return;
     }
     if (g_sdl.borderless_fullscreen) {
         recapture_mouse();
     } else if (sdl_video::GetConfig().borderless) {
-        SDL_SetWindowBordered(g_sdl.window, SDL_FALSE);
+        SDL_SetWindowBordered(g_sdl.window, false);
     }
     present_locked(false);
 }
@@ -1090,7 +1099,7 @@ void Video_ServicePendingPresent() {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
 #ifdef DARKREIGN_PORTMASTER
     if (Input_TextFocused() && is_main_thread() &&
-        SDL_GetTicks64() - g_sdl.last_present_ticks >= 16) {
+        SDL_GetTicks() - g_sdl.last_present_ticks >= 16) {
         present_locked(false);
         return;
     }
@@ -1109,8 +1118,8 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
     bool toggle_fullscreen = false;
     const auto window_id = SDL_GetWindowID(g_sdl.window);
     const auto route_button = [&](const SDL_Event& event) {
-        int x = event.button.x;
-        int y = event.button.y;
+        int x = static_cast<int>(event.button.x);
+        int y = static_cast<int>(event.button.y);
         if (sdl_video::GetConfig().no_mouse_capture) {
             std::lock_guard<std::mutex> lock(g_sdl.mutex);
             if (!update_window_rect_locked()) return;
@@ -1119,7 +1128,7 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
             // SDL window coordinates and the game frame both start at the top.
             const int dy = MulDiv(y, g_sdl.drawable_height, g_sdl.client_height) -
                            (g_sdl.drawable_height - viewport.y - viewport.h);
-            if (event.type == SDL_MOUSEBUTTONDOWN &&
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 (dx < 0 || dy < 0 || dx >= viewport.w || dy >= viewport.h)) return;
             x = MulDiv(dx, g_sdl.frame_width, viewport.w);
             y = MulDiv(dy, g_sdl.frame_height, viewport.h);
@@ -1129,67 +1138,64 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
 
     const auto handle_event = [&](const SDL_Event& event) {
         switch (event.type) {
-        case SDL_QUIT:
+        case SDL_EVENT_QUIT:
             quit_requested = true;
             break;
-        case SDL_WINDOWEVENT:
-            if (event.window.windowID != window_id) break;
-            switch (event.window.event) {
-            case SDL_WINDOWEVENT_CLOSE:
-                quit_requested = true;
-                break;
-            case SDL_WINDOWEVENT_FOCUS_GAINED:
-            case SDL_WINDOWEVENT_RESTORED:
-                if (on_focus_change) on_focus_change(true);
-                need_present = true;
-                geometry_changed = true;
-                break;
-            case SDL_WINDOWEVENT_FOCUS_LOST:
-            case SDL_WINDOWEVENT_MINIMIZED:
-                g_sdl.recapture_button = 0;
-#ifdef DARKREIGN_PORTMASTER
-                controller_mapping.reset();
-                camera_intent = {};
-#endif
-                if (on_focus_change) on_focus_change(false);
-                break;
-            case SDL_WINDOWEVENT_MOVED:
-                geometry_changed = true;
-                break;
-            case SDL_WINDOWEVENT_RESIZED:
-            case SDL_WINDOWEVENT_SIZE_CHANGED:
-            case SDL_WINDOWEVENT_DISPLAY_CHANGED:
-                geometry_changed = true;
-                need_present = true;
-                break;
-            case SDL_WINDOWEVENT_EXPOSED:
-                need_present = true;
-                break;
-            default:
-                break;
-            }
+        // SDL3 delivers each window event as its own top-level event type.
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            if (event.window.windowID == window_id) quit_requested = true;
             break;
-        case SDL_KEYDOWN:
-        case SDL_KEYUP:
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        case SDL_EVENT_WINDOW_RESTORED:
+            if (event.window.windowID != window_id) break;
+            if (on_focus_change) on_focus_change(true);
+            need_present = true;
+            geometry_changed = true;
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_MINIMIZED:
+            if (event.window.windowID != window_id) break;
+            g_sdl.recapture_button = 0;
+#ifdef DARKREIGN_PORTMASTER
+            controller_mapping.reset();
+            camera_intent = {};
+#endif
+            if (on_focus_change) on_focus_change(false);
+            break;
+        case SDL_EVENT_WINDOW_MOVED:
+            if (event.window.windowID == window_id) geometry_changed = true;
+            break;
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+            if (event.window.windowID != window_id) break;
+            geometry_changed = true;
+            need_present = true;
+            break;
+        case SDL_EVENT_WINDOW_EXPOSED:
+            if (event.window.windowID == window_id) need_present = true;
+            break;
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
             if (event.key.windowID != window_id) break;
             if (!event.key.repeat &&
-                event.type == SDL_KEYDOWN &&
-                (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER) &&
-                (event.key.keysym.mod & KMOD_ALT) != 0) {
+                event.type == SDL_EVENT_KEY_DOWN &&
+                (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
+                (event.key.mod & SDL_KMOD_ALT) != 0) {
                 toggle_fullscreen = true;
             }
             Input_HandleSdlEvent(event);
             break;
 #ifdef DARKREIGN_PORTMASTER
-        case SDL_TEXTINPUT:
+        case SDL_EVENT_TEXT_INPUT:
             if (event.text.windowID == window_id) Input_HandleSdlEvent(event);
             break;
 #endif
-        case SDL_MOUSEMOTION:
+        case SDL_EVENT_MOUSE_MOTION:
             if (event.motion.windowID == window_id && event.motion.which != SDL_TOUCH_MOUSEID &&
                 !Video_MouseReleased()) Input_HandleSdlEvent(event);
             break;
-        case SDL_MOUSEBUTTONDOWN:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (event.button.windowID != window_id || event.button.which == SDL_TOUCH_MOUSEID) break;
 #ifdef DARKREIGN_PORTMASTER
             if (touch.active() && event.button.button == SDL_BUTTON_LEFT) break;
@@ -1202,7 +1208,7 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
                 route_button(event);
             }
             break;
-        case SDL_MOUSEBUTTONUP:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
             if (event.button.which == SDL_TOUCH_MOUSEID) break;
 #ifdef DARKREIGN_PORTMASTER
             if (touch.active() && event.button.button == SDL_BUTTON_LEFT) break;
@@ -1221,19 +1227,19 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
             }
             break;
 #ifdef DARKREIGN_PORTMASTER
-        case SDL_FINGERDOWN:
-        case SDL_FINGERMOTION:
-        case SDL_FINGERUP:
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
             // Linux evdev can deliver touch without an associated window.
-            if (event.tfinger.touchId != SDL_MOUSE_TOUCHID &&
+            if (event.tfinger.touchID != SDL_MOUSE_TOUCHID &&
                 (event.tfinger.windowID == 0 || event.tfinger.windowID == window_id)) HandleTouch(event.tfinger);
             break;
-        case SDL_CONTROLLERDEVICEADDED:
-        case SDL_CONTROLLERDEVICEREMOVED:
-        case SDL_CONTROLLERDEVICEREMAPPED:
-        case SDL_CONTROLLERAXISMOTION:
-        case SDL_CONTROLLERBUTTONDOWN:
-        case SDL_CONTROLLERBUTTONUP:
+        case SDL_EVENT_GAMEPAD_ADDED:
+        case SDL_EVENT_GAMEPAD_REMOVED:
+        case SDL_EVENT_GAMEPAD_REMAPPED:
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
             handheld.set_bounds(std::max(640, width()), std::max(480, height()));
             HandleController(event);
             if (g_sdl.controller_event) g_sdl.controller_event(event);
@@ -1267,7 +1273,7 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
             update_window_rect_locked();
             if (g_sdl.dynamic_gameplay_mode) {
                 int dw{}, dh{};
-                SDL_GL_GetDrawableSize(g_sdl.window, &dw, &dh);
+                SDL_GetWindowSizeInPixels(g_sdl.window, &dw, &dh);
                 const auto [target_w, target_h] = gameplay_frame_size_for_drawable(dw, dh);
                 g_sdl.pending_gameplay_width = target_w;
                 g_sdl.pending_gameplay_height = target_h;
@@ -1324,7 +1330,7 @@ void Video_SetDynamicGameplayMode(bool enabled) {
         g_sdl.dynamic_gameplay_mode = enabled;
         g_sdl.gameplay_resize_pending = false;
         if (!g_sdl.window || !initialized()) return;
-        if (enabled) SDL_GL_GetDrawableSize(g_sdl.window, &dw, &dh);
+        if (enabled) SDL_GetWindowSizeInPixels(g_sdl.window, &dw, &dh);
     }
 
     const auto [w, h] = gameplay_frame_size_for_drawable(dw, dh);

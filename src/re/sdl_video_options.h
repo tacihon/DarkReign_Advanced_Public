@@ -26,7 +26,7 @@ inline Config active_config{};
 [[nodiscard]] inline const Config& GetConfig() noexcept { return detail::active_config; }
 inline void SetConfig(const Config& config) noexcept { detail::active_config = config; }
 
-// Strip recognized SDL2 display options from a Windows command line before it
+// Strip recognized SDL3 display options from a Windows command line before it
 // reaches Tactics_WinMain's legacy MAX_PATH buffer. Leaves quoted values and all
 // unknown/legacy Dark Reign arguments intact. A retired option stops parsing
 // and the caller must reject the command line.

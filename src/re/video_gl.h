@@ -40,7 +40,7 @@ class Presenter {
 public:
     static bool RequestAttributes(std::string& error);
     static SDL_Window* CreateGlWindow(const char* title, int width, int height,
-                                      std::uint32_t flags, std::string& error);
+                                      std::uint64_t flags, std::string& error);
     bool Open(SDL_Window* window, std::string& info, std::string& error);
     void Close();
     bool AllocateFrame(int width, int height, bool linear, std::string& error);

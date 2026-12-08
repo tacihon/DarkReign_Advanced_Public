@@ -8,7 +8,8 @@
 #include "sdl_video_options.h"
 #include "tactics.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h> // SDL_SetMainReady, SDL_RegisterApp (SDL_MAIN_HANDLED)
 
 #include <cstdio>
 #ifdef _WIN32
@@ -61,7 +62,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
     }
     if (video_options == dk::sdl_video::OptionsResult::Configured) {
         dk::sdl_video::SetConfig(video_config);
-        dk::standalone_startup_stage("SDL2 display options configured");
+        dk::standalone_startup_stage("SDL3 display options configured");
     }
     const auto observer = AddVectoredExceptionHandler(1, record_startup_fault);
     dk::me::InitializeEditorSingleton();

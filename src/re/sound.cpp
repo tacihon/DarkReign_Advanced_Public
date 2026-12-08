@@ -590,7 +590,7 @@ std::int32_t Sound_Init(std::int32_t digital, std::int32_t cd) {
     clear_initialised_effects();
     if (digital || cd) {
         if (audio::open(cd != 0)) {
-            standalone_startup_stage("SDL2_mixer audio device opened");
+            standalone_startup_stage("SDL3_mixer audio device opened");
             if (digital) {
                 digital_on() = 1;
                 voice_count() = kVoiceSlots;

@@ -49,15 +49,14 @@ freely, subject to the following restrictions:
 
 - **Microsoft Detours 4.0.1** (fetched by `tools/project.py` for the comparison
   harness) — MIT License. Copyright (c) Microsoft Corporation.
-- **SDL2 (`release-2.32.10`)** (fetched by `tools/project.py` and statically
-  linked) — [zlib License](https://github.com/libsdl-org/SDL/blob/release-2.32.10/LICENSE.txt).
-  DarkReign applies `tools/patches/sdl2-disable-windows-d3d-loaders.patch`
-  locally so Windows adapter queries cannot load D3D9 or DXGI when their
-  corresponding SDL renderers are disabled.
-- **SDL2_mixer (`release-2.8.1`)** (statically linked for WAV and Ogg Vorbis) —
-  [zlib License](https://github.com/libsdl-org/SDL_mixer/blob/release-2.8.1/LICENSE.txt).
+- **SDL3 (`release-3.4.22`)** (fetched by `tools/project.py` and statically
+  linked) — [zlib License](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt).
+  It is built with DirectX and the SDL renderers disabled; only the OpenGL
+  window path is used.
+- **SDL3_mixer (`release-3.2.6`)** (statically linked for WAV and Ogg Vorbis) —
+  [zlib License](https://github.com/libsdl-org/SDL_mixer/blob/release-3.2.6/LICENSE.txt).
   Its built-in Ogg backend uses `stb_vorbis`; see the license at the end of
-  `src/codecs/stb_vorbis/stb_vorbis.h` in the pinned source.
+  `src/stb_vorbis/stb_vorbis.h` in the pinned source.
 - **libsmacker (`76094fb9c8e98bd5fac982c504e8d9aeff3ece01`)** (statically linked) —
   [LGPL 2.1](https://github.com/greg-kennedy/libsmacker/blob/76094fb9c8e98bd5fac982c504e8d9aeff3ece01/COPYING).
   `tools/patches/libsmacker-bounded-records.patch` is applied locally. The

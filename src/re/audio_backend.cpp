@@ -3,16 +3,17 @@
 #include "dk_platform_posix.h"
 #endif
 
-#include <SDL.h>
-#include <SDL_mixer.h>
+#include <SDL3/SDL.h>
+#include <SDL3_mixer/SDL_mixer.h>
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <system_error>
 
+// SDL3_mixer backend. Each engine voice owns one MIX_Track and the decoded
+// MIX_Audio it plays; music and movie PCM each use a dedicated track.
 namespace dk::audio {
 namespace {
 
@@ -20,32 +21,33 @@ constexpr unsigned track_slots = 100;
 constexpr int max_level = 127;
 constexpr std::uint64_t max_decoded_bytes = 8 * 1024 * 1024;
 constexpr std::uint64_t max_conversion_bytes = 16 * 1024 * 1024;
+// Movie PCM may run ahead of playback by this many output bytes (16-bit stereo
+// at the device rate), the same bound as the SDL2 ring buffer it replaces.
+constexpr std::uint64_t movie_capacity = 1u << 20;
 
 struct Voice {
-    Mix_Chunk* chunk{};
+    MIX_Track* track{};
+    MIX_Audio* audio{};
     int volume{max_level};
 };
 
 std::filesystem::path asset_root;
 std::array<Voice, voice_count> voices;
 std::array<bool, track_slots> tracks;
-Mix_Music* music{};
-bool audio_open{}, owns_subsystem{}, owns_codecs{};
+MIX_Mixer* mixer{};
+MIX_Track* music_track{};
+MIX_Audio* music{};
+bool audio_open{}, owns_subsystem{}, owns_mixer_library{};
 int effects_level = max_level, music_level = 64, device_rate{};
 unsigned highest_track{};
 char error_message[512]{};
 
-constexpr std::uint32_t movie_capacity = 1u << 20;
 struct MovieAudio {
-    std::array<Uint8, movie_capacity> data{};
-    std::atomic<std::uint32_t> head{}, tail{};
-    std::atomic<int> volume{};
-    SDL_AudioStream* converter{};
-    Mix_Music* paused_music{};
+    MIX_Track* track{};
+    SDL_AudioStream* stream{};
+    bool paused_music{};
     unsigned source_rate{}, stride{};
 } movie;
-static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
-static_assert(std::atomic<int>::is_always_lock_free);
 
 bool fail(const char* message, const char* detail = "") noexcept {
     std::snprintf(error_message, sizeof(error_message), "%s%s", message, detail);
@@ -53,47 +55,11 @@ bool fail(const char* message, const char* detail = "") noexcept {
 }
 
 int level(int value) noexcept { return std::clamp(value, 0, max_level); }
-int mixer_level(int value) noexcept { return (value * MIX_MAX_VOLUME + max_level / 2) / max_level; }
-
-void SDLCALL mix_movie(void*, Uint8* output, int size) {
-    auto tail = movie.tail.load(std::memory_order_relaxed);
-    const auto head = movie.head.load(std::memory_order_acquire);
-    auto count = std::min(head - tail, static_cast<std::uint32_t>(size)) & ~3u;
-    const auto volume = movie.volume.load(std::memory_order_relaxed);
-    while (count) {
-        const auto start = tail & (movie_capacity - 1);
-        const auto part = std::min(count, movie_capacity - start);
-        SDL_MixAudioFormat(output, movie.data.data() + start, AUDIO_S16SYS, part, volume);
-        output += part;
-        tail += part;
-        count -= part;
-    }
-    movie.tail.store(tail, std::memory_order_release);
-}
-
-bool enqueue_converted() {
-    const int available = SDL_AudioStreamAvailable(movie.converter);
-    const auto tail = movie.tail.load(std::memory_order_acquire);
-    auto head = movie.head.load(std::memory_order_relaxed);
-    if (available < 0 || available % 4 ||
-        static_cast<unsigned>(available) > movie_capacity - (head - tail))
-        return fail("Movie PCM conversion exceeded the bounded queue");
-    auto pending = static_cast<unsigned>(available);
-    while (pending) {
-        const auto start = head & (movie_capacity - 1);
-        const auto part = std::min(pending, movie_capacity - start);
-        if (SDL_AudioStreamGet(movie.converter, movie.data.data() + start, part) != static_cast<int>(part))
-            return fail("Read converted movie PCM: ", SDL_GetError());
-        head += part;
-        pending -= part;
-    }
-    movie.head.store(head, std::memory_order_release);
-    return true;
-}
+float gain(int value) noexcept { return static_cast<float>(level(value)) / static_cast<float>(max_level); }
 
 void update_channel(int channel) noexcept {
-    constexpr int divisor = max_level * max_level;
-    Mix_Volume(channel, (voices[channel].volume * effects_level * MIX_MAX_VOLUME + divisor / 2) / divisor);
+    const auto& voice = voices[channel];
+    if (voice.track) MIX_SetTrackGain(voice.track, gain(voice.volume) * gain(effects_level));
 }
 
 std::filesystem::path track_path(unsigned track) {
@@ -152,8 +118,8 @@ std::size_t wave_extent(const void* source, std::size_t size) noexcept {
             if (!stride || !count || count % stride) return 0;
             const auto samples = std::uint64_t{count / stride};
             const auto output = (samples * static_cast<unsigned>(device_rate) + rate - 1) / rate;
-            // SDL owns conversion to the open 16-bit stereo device. Limit its
-            // worst-case intermediate buffer, not only the final sample count.
+            // SDL owns conversion to the mixer rate. Limit its worst-case
+            // intermediate buffer, not only the final sample count.
             const auto worst = samples * (static_cast<unsigned>(device_rate) / rate + 2);
             if (4 * output > max_decoded_bytes || 8 * worst > max_conversion_bytes) return 0;
             // Ignore stock bytes beyond the first bounded PCM payload rather
@@ -170,36 +136,66 @@ std::size_t wave_extent(const void* source, std::size_t size) noexcept {
     return 0;
 }
 
+// Plays `track` from the start. loops: -1 repeats forever, 0 plays once.
+bool play_track(MIX_Track* track, int loops, bool halt_when_exhausted = true) {
+    const auto options = SDL_CreateProperties();
+    if (!options) return false;
+    SDL_SetNumberProperty(options, MIX_PROP_PLAY_LOOPS_NUMBER, loops);
+    SDL_SetBooleanProperty(options, MIX_PROP_PLAY_HALT_WHEN_EXHAUSTED_BOOLEAN, halt_when_exhausted);
+    const bool played = MIX_PlayTrack(track, options);
+    SDL_DestroyProperties(options);
+    return played;
+}
+
+// Input bytes the movie stream may hold before the queue counts as full.
+std::uint64_t movie_input_limit() noexcept {
+    const auto frames = movie_capacity / 4;
+    return frames * movie.source_rate / static_cast<unsigned>(device_rate) * movie.stride;
+}
+
 } // namespace
 
 void set_asset_root(const std::filesystem::path& root) { asset_root = root; }
 
 bool open(bool enable_music) {
     if (audio_open) return fail("Game audio is already open");
-    if (Mix_QuerySpec(nullptr, nullptr, nullptr)) return fail("SDL_mixer is already owned by another service");
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return fail("SDL audio initialization: ", SDL_GetError());
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return fail("SDL audio initialization: ", SDL_GetError());
     owns_subsystem = true;
-    if (enable_music) {
-        owns_codecs = true;
-        if (!(Mix_Init(MIX_INIT_OGG) & MIX_INIT_OGG)) {
-            fail("SDL_mixer Ogg Vorbis initialization: ", Mix_GetError());
-            close();
-            return false;
-        }
-        find_tracks();
+    if (!MIX_Init()) {
+        fail("SDL_mixer initialization: ", SDL_GetError());
+        close();
+        return false;
     }
-    if (Mix_OpenAudioDevice(44100, AUDIO_S16SYS, 2, 1024, nullptr, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE) != 0) {
-        fail("SDL_mixer open device: ", Mix_GetError());
+    owns_mixer_library = true;
+    if (enable_music) find_tracks();
+
+    const SDL_AudioSpec request{SDL_AUDIO_S16, 2, 44100};
+    mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &request);
+    if (!mixer) {
+        fail("SDL_mixer open device: ", SDL_GetError());
         close();
         return false;
     }
     audio_open = true;
-    Uint16 format{};
-    int channels{};
-    if (!Mix_QuerySpec(&device_rate, &format, &channels) || device_rate < 8000 ||
-        device_rate > 192000 || format != AUDIO_S16SYS || channels != 2 ||
-        Mix_AllocateChannels(voice_count) != voice_count) {
-        fail("SDL_mixer could not provide a 16-bit stereo device with eight voices");
+    SDL_AudioSpec spec{};
+    if (!MIX_GetMixerFormat(mixer, &spec) || spec.freq < 8000 || spec.freq > 192000) {
+        fail("SDL_mixer could not report a usable output rate");
+        close();
+        return false;
+    }
+    device_rate = spec.freq;
+    for (auto& voice : voices) {
+        voice.track = MIX_CreateTrack(mixer);
+        if (!voice.track) {
+            fail("SDL_mixer create voice: ", SDL_GetError());
+            close();
+            return false;
+        }
+    }
+    music_track = MIX_CreateTrack(mixer);
+    movie.track = MIX_CreateTrack(mixer);
+    if (!music_track || !movie.track) {
+        fail("SDL_mixer create music or movie track: ", SDL_GetError());
         close();
         return false;
     }
@@ -213,12 +209,17 @@ void close() noexcept {
         end_movie_audio();
         for (int i = 0; i < voice_count; ++i) stop_voice(i);
         stop_music();
-        Mix_CloseAudio();
-        audio_open = false;
     }
-    if (owns_codecs) {
-        Mix_Quit();
-        owns_codecs = false;
+    // Destroying the mixer also destroys every track created on it.
+    if (mixer) MIX_DestroyMixer(mixer);
+    mixer = nullptr;
+    for (auto& voice : voices) voice = {};
+    music_track = nullptr;
+    movie.track = nullptr;
+    audio_open = false;
+    if (owns_mixer_library) {
+        MIX_Quit();
+        owns_mixer_library = false;
     }
     if (owns_subsystem) {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
@@ -231,31 +232,36 @@ void close() noexcept {
 
 const char* last_error() noexcept { return error_message; }
 const char* driver_name() noexcept { return audio_open ? SDL_GetCurrentAudioDriver() : nullptr; }
-std::uint32_t milliseconds() noexcept { return SDL_GetTicks(); }
+std::uint32_t milliseconds() noexcept { return static_cast<std::uint32_t>(SDL_GetTicks()); }
 
 bool start_voice(int channel, const void* wav, std::size_t size, int plays, int volume, int pan) {
     if (!audio_open || channel < 0 || channel >= voice_count || plays < 0)
         return fail("Invalid game audio voice or loop count");
     const auto extent = wave_extent(wav, size);
     if (!extent) return fail("Invalid, unsupported or oversized PCM WAVE");
-    auto* input = SDL_RWFromConstMem(wav, static_cast<int>(extent));
+    auto* input = SDL_IOFromConstMem(wav, extent);
     if (!input) return fail("SDL PCM stream: ", SDL_GetError());
-    auto* chunk = Mix_LoadWAV_RW(input, 1);
-    if (!chunk) return fail("SDL_mixer load PCM: ", Mix_GetError());
-    if (!chunk->alen || chunk->alen > max_decoded_bytes) {
-        Mix_FreeChunk(chunk);
+    auto* audio = MIX_LoadAudio_IO(mixer, input, true, true);
+    if (!audio) return fail("SDL_mixer load PCM: ", SDL_GetError());
+    SDL_AudioSpec format{};
+    const auto frames = MIX_GetAudioDuration(audio);
+    if (!MIX_GetAudioFormat(audio, &format) || frames <= 0 ||
+        static_cast<std::uint64_t>(frames) * SDL_AUDIO_FRAMESIZE(format) > max_decoded_bytes) {
+        MIX_DestroyAudio(audio);
         return fail("SDL_mixer decoded PCM outside bounds");
     }
     stop_voice(channel);
     auto& voice = voices[channel];
-    voice = {chunk, level(volume)};
+    voice.audio = audio;
+    voice.volume = level(volume);
     update_channel(channel);
     const int p = level(pan);
     const int left = p <= 64 ? 255 : (127 - p) * 255 / 63;
     const int right = p >= 64 ? 255 : p * 255 / 64;
-    if (!Mix_SetPanning(channel, static_cast<Uint8>(left), static_cast<Uint8>(right)) ||
-        Mix_PlayChannel(channel, chunk, plays == 0 ? -1 : plays - 1) != channel) {
-        fail("SDL_mixer start voice: ", Mix_GetError());
+    const MIX_StereoGains gains{static_cast<float>(left) / 255.0f, static_cast<float>(right) / 255.0f};
+    if (!MIX_SetTrackAudio(voice.track, audio) || !MIX_SetTrackStereo(voice.track, &gains) ||
+        !play_track(voice.track, plays == 0 ? -1 : plays - 1)) {
+        fail("SDL_mixer start voice: ", SDL_GetError());
         stop_voice(channel);
         return false;
     }
@@ -264,24 +270,28 @@ bool start_voice(int channel, const void* wav, std::size_t size, int plays, int 
 
 bool voice_playing(int channel) noexcept {
     if (!audio_open || channel < 0 || channel >= voice_count) return false;
-    if (!voices[channel].chunk) return false;
-    if (Mix_Playing(channel)) return true;
+    if (!voices[channel].audio) return false;
+    if (MIX_TrackPlaying(voices[channel].track)) return true;
     stop_voice(channel);
     return false;
 }
 
 void stop_voice(int channel) noexcept {
-    if (!audio_open || channel < 0 || channel >= voice_count || !voices[channel].chunk) return;
-    Mix_HaltChannel(channel);
-    Mix_FreeChunk(voices[channel].chunk);
-    voices[channel] = {};
+    if (!audio_open || channel < 0 || channel >= voice_count || !voices[channel].audio) return;
+    auto& voice = voices[channel];
+    MIX_StopTrack(voice.track, 0);
+    MIX_SetTrackAudio(voice.track, nullptr);
+    MIX_DestroyAudio(voice.audio);
+    voice.audio = nullptr;
+    voice.volume = max_level;
 }
 
 void set_effects_volume(int value) noexcept {
     effects_level = level(value);
-    movie.volume.store(mixer_level(effects_level), std::memory_order_relaxed);
-    if (audio_open)
+    if (audio_open) {
         for (int channel = 0; channel < voice_count; ++channel) update_channel(channel);
+        MIX_SetTrackGain(movie.track, gain(effects_level));
+    }
 }
 
 int effects_volume() noexcept { return effects_level; }
@@ -305,100 +315,138 @@ unsigned next_track(unsigned current, unsigned minimum) noexcept {
 bool start_music(unsigned track) {
     if (!audio_open || !has_track(track)) return fail("Requested numbered Ogg track is absent");
     const auto path = track_path(track).u8string();
-    auto* input = SDL_RWFromFile(reinterpret_cast<const char*>(path.c_str()), "rb");
+    auto* input = SDL_IOFromFile(reinterpret_cast<const char*>(path.c_str()), "rb");
     if (!input) return fail("SDL Ogg stream: ", SDL_GetError());
-    auto* track_music = Mix_LoadMUSType_RW(input, MUS_OGG, 1);
-    if (!track_music) return fail("SDL_mixer load Ogg: ", Mix_GetError());
+    // Stream the track from disk rather than decoding it all up front.
+    auto* track_music = MIX_LoadAudio_IO(mixer, input, false, true);
+    if (!track_music) return fail("SDL_mixer load Ogg: ", SDL_GetError());
     stop_music();
-    if (Mix_PlayMusic(track_music, 0) != 0) {
-        fail("SDL_mixer play Ogg: ", Mix_GetError());
-        Mix_FreeMusic(track_music);
+    if (!MIX_SetTrackAudio(music_track, track_music) || !play_track(music_track, 0)) {
+        fail("SDL_mixer play Ogg: ", SDL_GetError());
+        MIX_SetTrackAudio(music_track, nullptr);
+        MIX_DestroyAudio(track_music);
         return false;
     }
     music = track_music;
     return true;
 }
 
-bool music_playing() noexcept { return audio_open && music && Mix_PlayingMusic() != 0; }
+bool music_playing() noexcept { return audio_open && music && MIX_TrackPlaying(music_track); }
 
-double music_position() noexcept { return music_playing() ? Mix_GetMusicPosition(music) : -1.0; }
+double music_position() noexcept {
+    if (!music_playing()) return -1.0;
+    const auto frames = MIX_GetTrackPlaybackPosition(music_track);
+    if (frames < 0) return -1.0;
+    return static_cast<double>(MIX_TrackFramesToMS(music_track, frames)) / 1000.0;
+}
 
 unsigned music_seconds_remaining() noexcept {
     const auto position = music_position();
     if (position < 0) return 0;
-    const auto remaining = Mix_MusicDuration(music) - position;
+    const auto frames = MIX_GetAudioDuration(music);
+    if (frames < 0) return 0;
+    const auto remaining = static_cast<double>(MIX_AudioFramesToMS(music, frames)) / 1000.0 - position;
     return remaining > 0 && remaining < UINT32_MAX ? static_cast<unsigned>(remaining) : 0;
 }
 
 void stop_music() noexcept {
     if (!audio_open || !music) return;
-    if (movie.paused_music == music) movie.paused_music = nullptr;
-    Mix_HaltMusic();
-    Mix_FreeMusic(music);
+    movie.paused_music = false;
+    MIX_StopTrack(music_track, 0);
+    MIX_SetTrackAudio(music_track, nullptr);
+    MIX_DestroyAudio(music);
     music = nullptr;
 }
 
 void set_music_volume(int value) noexcept {
     music_level = level(value);
-    if (audio_open) Mix_VolumeMusic(mixer_level(music_level));
+    if (audio_open) MIX_SetTrackGain(music_track, gain(music_level));
 }
 
 int music_volume() noexcept { return music_level; }
 
 bool begin_movie_audio(int rate, int channels, int bits) {
-    if (!audio_open || movie.converter || rate < 1000 || rate > 192000 ||
+    if (!audio_open || movie.stream || rate < 1000 || rate > 192000 ||
         (channels != 1 && channels != 2) || (bits != 8 && bits != 16))
         return fail("Invalid movie PCM format or mixer ownership");
-    movie.converter = SDL_NewAudioStream(bits == 8 ? AUDIO_U8 : AUDIO_S16LSB,
-        static_cast<Uint8>(channels), rate, AUDIO_S16SYS, 2, device_rate);
-    if (!movie.converter) return fail("Create movie PCM converter: ", SDL_GetError());
-    movie.source_rate = rate;
-    movie.stride = channels * bits / 8;
-    movie.head.store(0, std::memory_order_relaxed);
-    movie.tail.store(0, std::memory_order_relaxed);
-    movie.volume.store(mixer_level(effects_level), std::memory_order_relaxed);
-    if (music_playing() && !Mix_PausedMusic()) {
-        Mix_PauseMusic();
-        movie.paused_music = music;
+    const SDL_AudioSpec source{bits == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16LE, channels, rate};
+    // The mixer sets the output side of the stream when it is bound to a track.
+    movie.stream = SDL_CreateAudioStream(&source, &source);
+    if (!movie.stream) return fail("Create movie PCM stream: ", SDL_GetError());
+    movie.source_rate = static_cast<unsigned>(rate);
+    movie.stride = static_cast<unsigned>(channels * bits / 8);
+    MIX_SetTrackGain(movie.track, gain(effects_level));
+    // An empty stream must not end the track: frames arrive as the movie decodes.
+    if (!MIX_SetTrackAudioStream(movie.track, movie.stream) || !play_track(movie.track, 0, false)) {
+        fail("Start movie PCM track: ", SDL_GetError());
+        end_movie_audio();
+        return false;
     }
-    Mix_SetPostMix(mix_movie, nullptr);
+    if (music_playing() && !MIX_TrackPaused(music_track)) {
+        MIX_PauseTrack(music_track);
+        movie.paused_music = true;
+    }
     return true;
 }
 
 bool queue_movie_audio(const void* pcm, std::size_t bytes) {
-    if (!movie.converter || !pcm || bytes > 256 * 1024 || bytes % movie.stride)
+    if (!movie.stream || !pcm || bytes > 256 * 1024 || bytes % movie.stride)
         return fail("Invalid bounded movie PCM chunk");
     if (!bytes) return true;
-    const auto tail = movie.tail.load(std::memory_order_acquire);
-    const auto head = movie.head.load(std::memory_order_relaxed);
-    const auto frames = std::uint64_t{bytes / movie.stride};
-    const auto output = (frames * device_rate + movie.source_rate - 1) / movie.source_rate;
-    if ((output + 4096) * 4 > movie_capacity - (head - tail))
+    const auto queued = SDL_GetAudioStreamQueued(movie.stream);
+    const auto headroom = std::uint64_t{4096} * movie.stride;
+    if (queued < 0 || static_cast<std::uint64_t>(queued) + bytes + headroom > movie_input_limit())
         return fail("Movie PCM queue is full");
-    if (SDL_AudioStreamPut(movie.converter, pcm, static_cast<int>(bytes)) < 0)
-        return fail("Convert movie PCM: ", SDL_GetError());
-    return enqueue_converted();
+    if (!SDL_PutAudioStreamData(movie.stream, pcm, static_cast<int>(bytes)))
+        return fail("Queue movie PCM: ", SDL_GetError());
+    return true;
 }
 
 bool finish_movie_audio() {
-    if (!movie.converter) return fail("No active movie PCM converter");
-    if (SDL_AudioStreamFlush(movie.converter) < 0)
+    if (!movie.stream) return fail("No active movie PCM stream");
+    if (!SDL_FlushAudioStream(movie.stream))
         return fail("Flush movie PCM: ", SDL_GetError());
-    return enqueue_converted();
+    return true;
 }
 
 bool movie_audio_pending() noexcept {
-    return movie.converter && movie.head.load(std::memory_order_relaxed) !=
-        movie.tail.load(std::memory_order_acquire);
+    return movie.stream && (SDL_GetAudioStreamQueued(movie.stream) > 0 ||
+                            SDL_GetAudioStreamAvailable(movie.stream) > 0);
 }
 
 void end_movie_audio() noexcept {
-    if (!movie.converter) return;
-    Mix_SetPostMix(nullptr, nullptr);
-    SDL_FreeAudioStream(movie.converter);
-    movie.converter = nullptr;
-    if (movie.paused_music && movie.paused_music == music && Mix_PausedMusic()) Mix_ResumeMusic();
-    movie.paused_music = nullptr;
+    if (!movie.stream) return;
+    if (movie.track) {
+        MIX_StopTrack(movie.track, 0);
+        MIX_SetTrackAudioStream(movie.track, nullptr);
+    }
+    SDL_DestroyAudioStream(movie.stream);
+    movie.stream = nullptr;
+    if (movie.paused_music && music && MIX_TrackPaused(music_track)) MIX_ResumeTrack(music_track);
+    movie.paused_music = false;
+}
+
+bool any_voice_playing() noexcept {
+    if (!audio_open) return false;
+    for (const auto& voice : voices)
+        if (voice.audio && MIX_TrackPlaying(voice.track)) return true;
+    return false;
+}
+
+namespace {
+OutputObserver output_observer{};
+void* output_observer_context{};
+
+void SDLCALL observe_output(void*, MIX_Mixer*, const SDL_AudioSpec* spec, float* pcm, int samples) {
+    if (output_observer) output_observer(output_observer_context, pcm, samples, spec->channels);
+}
+} // namespace
+
+bool set_output_observer(OutputObserver observer, void* context) noexcept {
+    if (!audio_open) return false;
+    output_observer = observer;
+    output_observer_context = context;
+    return MIX_SetPostMixCallback(mixer, observer ? observe_output : nullptr, nullptr);
 }
 
 } // namespace dk::audio

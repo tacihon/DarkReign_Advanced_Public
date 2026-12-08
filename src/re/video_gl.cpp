@@ -1,12 +1,12 @@
 #include "video_gl.h"
 
 #pragma warning(push, 3)
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #ifdef _WIN32
-#include <SDL_opengl.h>
+#include <SDL3/SDL_opengl.h>
 #else
 #define SDL_USE_BUILTIN_OPENGL_DEFINITIONS
-#include <SDL_opengles2.h>
+#include <SDL3/SDL_opengles2.h>
 #undef SDL_USE_BUILTIN_OPENGL_DEFINITIONS
 #endif
 #pragma warning(pop)
@@ -42,6 +42,29 @@ int MapAxis(int origin, int extent, int position, int logical, int drawable, int
     // Combine the two scales before truncating, especially on DPI-scaled clients.
     const auto numerator = static_cast<double>(origin) * logical + static_cast<double>(position) * extent;
     return static_cast<int>(numerator * client / (static_cast<double>(logical) * drawable));
+}
+
+// SDL3 dropped the position arguments of SDL_CreateWindow; keep the centered placement.
+SDL_Window* CreateCenteredWindow(const char* title, int width, int height, std::uint64_t flags) {
+    const auto props = SDL_CreateProperties();
+    if (!props) return nullptr;
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
+                          static_cast<Sint64>(flags | SDL_WINDOW_OPENGL));
+    auto* window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    return window;
+}
+
+SDL_GLContext Context(void* context) noexcept { return static_cast<SDL_GLContext>(context); }
+
+int QuerySwapInterval() noexcept {
+    int interval{};
+    return SDL_GL_GetSwapInterval(&interval) ? interval : 0;
 }
 
 } // namespace
@@ -101,7 +124,7 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
 #ifdef _WIN32
 bool Presenter::RequestAttributes(std::string& error) {
     constexpr struct {
-        SDL_GLattr attribute;
+        SDL_GLAttr attribute;
         int value;
         const char* name;
     } attributes[] = {
@@ -120,7 +143,7 @@ bool Presenter::RequestAttributes(std::string& error) {
         {SDL_GL_MULTISAMPLESAMPLES, 0, "multisample samples"},
     };
     for (const auto& item : attributes) {
-        if (SDL_GL_SetAttribute(item.attribute, item.value) != 0) {
+        if (!SDL_GL_SetAttribute(item.attribute, item.value)) {
             error = std::string("SDL_GL_SetAttribute (") + item.name + "): " + SDL_GetError();
             return false;
         }
@@ -129,7 +152,7 @@ bool Presenter::RequestAttributes(std::string& error) {
 }
 
 SDL_Window* Presenter::CreateGlWindow(const char* title, int width, int height,
-                                      std::uint32_t flags, std::string& error) {
+                                      std::uint64_t flags, std::string& error) {
     if (!RequestAttributes(error)) return nullptr;
 
     // An explicit system path bypasses SDL_OPENGL_LIBRARY and application-
@@ -146,12 +169,11 @@ SDL_Window* Presenter::CreateGlWindow(const char* title, int width, int height,
         error = "WideCharToMultiByte: could not encode the system OpenGL path";
         return nullptr;
     }
-    if (SDL_GL_LoadLibrary(utf8_path) != 0) {
+    if (!SDL_GL_LoadLibrary(utf8_path)) {
         error = std::string("SDL_GL_LoadLibrary (system opengl32.dll): ") + SDL_GetError();
         return nullptr;
     }
-    auto* window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                    width, height, flags | SDL_WINDOW_OPENGL);
+    auto* window = CreateCenteredWindow(title, width, height, flags);
     if (!window) error = std::string("SDL_CreateWindow (SDL_WINDOW_OPENGL): ") + SDL_GetError();
     SDL_GL_UnloadLibrary(); // The window retains its own SDL reference on success.
     return window;
@@ -164,7 +186,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
         return false;
     }
     window_ = window;
-    if (SDL_GL_MakeCurrent(window_, context_) != 0) {
+    if (!SDL_GL_MakeCurrent(window_, Context(context_))) {
         error = std::string("SDL_GL_MakeCurrent: ") + SDL_GetError();
         Close();
         return false;
@@ -213,7 +235,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     }
 
     SDL_GL_SetSwapInterval(1);
-    swap_interval_ = SDL_GL_GetSwapInterval();
+    swap_interval_ = QuerySwapInterval();
     info = std::string("OpenGL vendor=") + GlString(GL_VENDOR) + " renderer=" + GlString(GL_RENDERER) +
            " version=" + version + " swap interval=" + std::to_string(swap_interval_);
     return true;
@@ -223,10 +245,10 @@ void Presenter::Close() {
     if (!context_) return;
     // Normally this context stays current for the lifetime of the window.
     // Deleting the context also frees its objects if it cannot be rebound.
-    if (SDL_GL_GetCurrentContext() == context_ || SDL_GL_MakeCurrent(window_, context_) == 0) {
+    if (SDL_GL_GetCurrentContext() == context_ || SDL_GL_MakeCurrent(window_, Context(context_))) {
         ReleaseFrame();
     }
-    SDL_GL_DeleteContext(context_);
+    SDL_GL_DestroyContext(Context(context_));
     texture_ = 0;
     width_ = height_ = 0;
     context_ = nullptr;
@@ -309,11 +331,8 @@ bool Presenter::Swap(std::string* error) {
         if (error) *error = "frame swap: desktop OpenGL context is not current";
         return false;
     }
-    SDL_ClearError();
-    SDL_GL_SwapWindow(window_);
-    const char* detail = SDL_GetError();
-    if (!*detail) return true;
-    if (error) *error = std::string("SDL_GL_SwapWindow: ") + detail;
+    if (SDL_GL_SwapWindow(window_)) return true;
+    if (error) *error = std::string("SDL_GL_SwapWindow: ") + SDL_GetError();
     return false;
 }
 #else
@@ -337,7 +356,7 @@ namespace {
 constexpr char pending_context[] = "darkreign-gles-context";
 
 bool SetGlesAttributes(int red, int green, int blue, std::string& error) {
-    constexpr struct { SDL_GLattr attribute; int value; } common[]{
+    constexpr struct { SDL_GLAttr attribute; int value; } common[]{
         {SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES},
         {SDL_GL_CONTEXT_MAJOR_VERSION, 2},
         {SDL_GL_CONTEXT_MINOR_VERSION, 0},
@@ -350,30 +369,29 @@ bool SetGlesAttributes(int red, int green, int blue, std::string& error) {
         {SDL_GL_MULTISAMPLESAMPLES, 0},
     };
     for (const auto& entry : common) {
-        if (SDL_GL_SetAttribute(entry.attribute, entry.value) != 0) {
+        if (!SDL_GL_SetAttribute(entry.attribute, entry.value)) {
             error = std::string("SDL_GL_SetAttribute (GLES): ") + SDL_GetError();
             return false;
         }
     }
-    if (SDL_GL_SetAttribute(SDL_GL_RED_SIZE, red) != 0 ||
-        SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, green) != 0 ||
-        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, blue) != 0) {
+    if (!SDL_GL_SetAttribute(SDL_GL_RED_SIZE, red) ||
+        !SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, green) ||
+        !SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, blue)) {
         error = std::string("SDL_GL_SetAttribute (RGB): ") + SDL_GetError();
         return false;
     }
     return true;
 }
 
-SDL_Window* CreateGlesWindow(const char* title, int width, int height, std::uint32_t flags,
+SDL_Window* CreateGlesWindow(const char* title, int width, int height, std::uint64_t flags,
                              std::string& error) {
-    auto* window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                    width, height, flags | SDL_WINDOW_OPENGL);
+    auto* window = CreateCenteredWindow(title, width, height, flags);
     if (!window) {
         error = std::string("SDL_CreateWindow (GLES): ") + SDL_GetError();
         return nullptr;
     }
     if (auto context = SDL_GL_CreateContext(window)) {
-        SDL_SetWindowData(window, pending_context, context);
+        SDL_SetPointerProperty(SDL_GetWindowProperties(window), pending_context, context);
         return window;
     }
     error = std::string("SDL_GL_CreateContext (GLES): ") + SDL_GetError();
@@ -432,7 +450,7 @@ const char* GlesFragmentShaderSource() noexcept {
 bool Presenter::RequestAttributes(std::string& error) { return SetGlesAttributes(8, 8, 8, error); }
 
 SDL_Window* Presenter::CreateGlWindow(const char* title, int width, int height,
-                                      std::uint32_t flags, std::string& error) {
+                                      std::uint64_t flags, std::string& error) {
     if (!RequestAttributes(error)) return nullptr;
     if (auto* window = CreateGlesWindow(title, width, height, flags, error)) return window;
     const auto rgb888_error = error;
@@ -449,12 +467,14 @@ SDL_Window* Presenter::CreateGlWindow(const char* title, int width, int height,
 bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) {
     if (context_) Close();
     window_ = window;
-    context_ = SDL_SetWindowData(window, pending_context, nullptr);
+    const auto window_props = SDL_GetWindowProperties(window);
+    context_ = SDL_GetPointerProperty(window_props, pending_context, nullptr);
+    SDL_ClearProperty(window_props, pending_context);
     const auto fail = [&]() {
         Close();
         return false;
     };
-    if (!context_ || SDL_GL_MakeCurrent(window_, context_) != 0) {
+    if (!context_ || !SDL_GL_MakeCurrent(window_, Context(context_))) {
         error = std::string("SDL_GL_MakeCurrent (GLES): ") + SDL_GetError();
         return fail();
     }
@@ -520,9 +540,9 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
         return value ? reinterpret_cast<const char*>(value) : "(unavailable)";
     };
     SDL_GL_SetSwapInterval(1);
-    swap_interval_ = SDL_GL_GetSwapInterval();
+    swap_interval_ = QuerySwapInterval();
     int drawable_w{}, drawable_h{};
-    SDL_GL_GetDrawableSize(window_, &drawable_w, &drawable_h);
+    SDL_GetWindowSizeInPixels(window_, &drawable_w, &drawable_h);
     info = std::string("GL_VENDOR=") + string(GL_VENDOR) + " GL_RENDERER=" + string(GL_RENDERER) +
            " GL_VERSION=" + string(GL_VERSION) + " drawable=" + std::to_string(drawable_w) +
            "x" + std::to_string(drawable_h) + " swap interval=" + std::to_string(swap_interval_);
@@ -531,11 +551,11 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
 
 void Presenter::Close() {
     if (context_) {
-        if (gles_ && (SDL_GL_GetCurrentContext() == context_ || SDL_GL_MakeCurrent(window_, context_) == 0)) {
+        if (gles_ && (SDL_GL_GetCurrentContext() == context_ || SDL_GL_MakeCurrent(window_, Context(context_)))) {
             ReleaseFrame();
             if (program_) gles_->glDeleteProgram(program_);
         }
-        SDL_GL_DeleteContext(context_);
+        SDL_GL_DestroyContext(Context(context_));
     }
     delete gles_;
     gles_ = nullptr;
@@ -617,11 +637,8 @@ bool Presenter::Swap(std::string* error) {
         if (error) *error = "GLES context is not current for swap";
         return false;
     }
-    SDL_ClearError();
-    SDL_GL_SwapWindow(window_);
-    const auto* detail = SDL_GetError();
-    if (!*detail) return true;
-    if (error) *error = std::string("SDL_GL_SwapWindow: ") + detail;
+    if (SDL_GL_SwapWindow(window_)) return true;
+    if (error) *error = std::string("SDL_GL_SwapWindow: ") + SDL_GetError();
     return false;
 }
 #endif

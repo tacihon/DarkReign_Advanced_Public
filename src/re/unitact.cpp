@@ -1,4 +1,6 @@
 #include "unitact.h"
+#include "adv_attackmove.h"
+#include "adv_gameplay.h"
 #include "ai.h"
 #include "ai_team.h"
 #include "aibuild.h"
@@ -296,7 +298,8 @@ void Units_SOrderAttack(UNIT* unit, TARGET* target, int first, int second, int t
         Units_OrderFire(unit, target);
     } else {
         Units_OrderStop(unit);
-        if (!state.behavior[0]) {
+        // Advanced: a holding unit does not go after a target out of range.
+        if (!state.behavior[0] || adv::Hold_Active(unit)) {
             Units_SOrderNone(unit);
             return;
         }
@@ -1126,6 +1129,7 @@ void Units_Tactical_Hit_Response(UNIT* unit, UNIT* attacker, int damage) {
     if (!attacker || !unit || unit->type->default_category == 2) return;
     const auto state = act(unit);
     if (!state.behavior[0] && !state.behavior[1]) return;
+    if (adv::Hold_Active(unit)) return; // Advanced: holding units do not react by moving
     TARGET target{};
     ::dk::Target_Setup(
         &target, 2, attacker, nullptr, attacker->tile_x, attacker->tile_y);
@@ -1133,6 +1137,11 @@ void Units_Tactical_Hit_Response(UNIT* unit, UNIT* attacker, int damage) {
     const auto* weapon = weapon_used(unit->type, nullptr);
     const bool can_return_fire = Units_CanAttackTarget(unit, &target) && weapon && weapon->offense.base >= 0 &&
         (unit->flags & 0x100U);
+    // Advanced, in single player: with pursuit "low" a unit that can fire back
+    // does so from where it stands instead of stepping towards the attacker.
+    // Only the player's units: AI units answer as in the stock game, or an AI unit
+    // set to low pursuit would stand still under fire from out of its range.
+    if (adv::PlayerTeam(unit->team) && !state.behavior[0] && can_return_fire) return;
     const int policy = std::bit_cast<int>(state.behavior[1]);
     if (!policy) return;
     auto& order = state.current;
@@ -1232,7 +1241,12 @@ int Units_ProcessAutoHeal(UNIT* unit) {
     const int percent = std::bit_cast<int>(std::uint32_t(unit->hp) * 100U) / unit->type->max_hp;
     const auto& state = act(unit);
     const auto policy = state.behavior[2];
-    if ((policy != 1 && policy != 2) || auto_heal_threshold()[policy - 1] < percent || state.heal_state == 1) {
+    // Damage tolerance: 2 low (66%), 1 medium (33%), 0 high (stock: never).
+    // Advanced, in single player: high tolerance also pulls back, at 10%.
+    int threshold = -1;
+    if (policy == 1 || policy == 2) threshold = auto_heal_threshold()[policy - 1];
+    else if (policy == 0 && adv::PlayerTeam(unit->team)) threshold = adv::kHighToleranceRetreatPercent;
+    if (threshold < 0 || threshold < percent || state.heal_state == 1 || adv::Hold_Active(unit)) {
         return 0;
     }
     const std::uint8_t flag = (unit->type->flags & 0x400U) ? 0xFF : 0;
@@ -1722,6 +1736,10 @@ void Units_ProcessSOAttack(UNIT* unit) {
         Units_OrderFire(unit, target);
         return;
     }
+    if (adv::Hold_Active(unit)) { // Advanced: a holding unit never follows a target out of range
+        Units_FinishAttackSOrder(unit);
+        return;
+    }
     if (unit->category == 2) {
         Units_SOrderStop(unit);
         return;
@@ -1741,7 +1759,9 @@ void Units_ProcessSOAttack(UNIT* unit) {
     const int target_altitude = ::dk::Target_GetAltitude(target);
     const bool visible = ::dk::Fog_VisibleTileRect(
         position.x, position.y, sum(position.x, 2), sum(position.y, 2), unit->team) != 0;
-    if (!visible && ((unit->flags & 0x40U) ||
+    // Advanced: the player's units keep going for a spot on the ground under the fog.
+    const bool ground_order = target->kind == 1 && adv::PlayerTeam(unit->team);
+    if (!visible && !ground_order && ((unit->flags & 0x40U) ||
         native_abs(delta(unit->tile_x, position.x)) > unit->type->sight ||
         native_abs(delta(unit->tile_y, position.y)) > unit->type->sight ||
         !::dk::Line_Seen(

@@ -1,4 +1,5 @@
 #include "pathsrch_process.h"
+#include "adv_gameplay.h"
 #include "debug.h"
 #include "error.h"
 #include "pathsrch_astar.h"
@@ -172,6 +173,10 @@ Word continue_search() {
 } // namespace
 
 void Pathsrch_ProcessQueue() {
+    // Advanced: in single player, answer queued path requests sooner. Each
+    // search keeps its own cap, so the paths found are the same.
+    search_base_budget() = adv::SinglePlayer() ? adv::kStockPathBudget * adv::kPathBudgetMultiplier
+                                               : adv::kStockPathBudget;
     search_call_work() = 0;
     Dword advances = 0;
     while (search_base_budget() - 100U > search_call_work()) {

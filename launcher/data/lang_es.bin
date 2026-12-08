@@ -1,0 +1,1578 @@
+Perímetro
+Perímetro
+Menú de condición final/FSM
+Obteniendo lista de servidores
+Obteniendo lista de servidores
+No hay servidor seleccionado
+No hay servidor seleccionado
+Aviso
+No se pudo crear la sala
+Error
+Unirse a partida
+Ver jugadores
+IP
+Ignorar
+Ping
+No ignorar
+Unirse a sala
+Ver jugadores
+No se pudo crear la partida en el servidor
+Aviso
+No se pudo unir a la partida
+Aviso
+No se pudo unir a la sala
+Aviso
+No se pudo salir de la sala/partida
+Aviso
+Necesitas la actualización para jugar en ActivLink
+Actualización necesaria
+Menú anterior
+Volviendo al vestíbulo
+Cancelar
+Nombre de partida
+OK
+Contraseña
+Nombre de partida
+Crear partida
+Intentando unirse a la partida
+Cancelar
+Nombre de sala
+OK
+Contraseña
+Crear sala
+Intentando unirse a la sala
+Conectando al servidor de Dark Reign
+Crear partida
+Unirse a partida
+No se pudo entrar en la partida
+Error
+Partidas en el servidor
+Cancelar
+OK
+Introduce la contraseña
+Unirse a partida
+Cancelar
+OK
+Introduce la contraseña
+Unirse a sala
+No se pudo entrar en la sala
+Error
+No se pudo entrar al vestíbulo
+Error
+Se perdió la conexión con el servidor
+Error
+La sala actual se ha cerrado
+Error
+Menú principal
+Mensaje en %s
+Mensajes en la sala
+Mensajes en %s en %s
+Jugadores en la sala
+{Elige un jugador para enviar un mensaje privado}
+Público
+Privado
+Crear sala
+Unirse a sala
+Sala actual
+Salas en el servidor
+[Debes elegir una partida]
+[Debes elegir una sala]
+ChangeServer
+Servidor actual
+Conexión a Internet
+No se pudo entrar al vestíbulo
+Aviso
+No estás en ninguna sala
+Aviso
+Contraseña incorrecta
+Aviso
+Tiempo agotado al unirse a sala/partida
+Aviso
+Tiempo agotado al unirse a la partida
+Aviso
+Tiempo agotado al unirse a la sala
+Aviso
+Menú añadir edificio
+Menú añadir superposición
+Menú añadir unidad
+Plataforma de raíl pesado
+Cañón acelerador de neutrones
+Taelon
+Puesto antiaéreo
+Aliarse con el jugador
+Pintar altura decreciente
+Pintar altura creciente
+Pintar altura fija
+Amper
+Dr. Lahman
+Señuelo de transporte Invader
+Menú anterior
+Conectar
+Servidor actual
+Menú principal
+Servidor de Internet
+Jugadores
+Actualizar lista
+Estado
+Conexión a Internet
+AutoCresta
+Crestas automáticas
+AutoBorde
+Bordes de terreno automáticos
+Avenger
+Mejorar
+Unidades
+Todos
+Civil
+Freedom Guard
+Imperium
+Ninguno
+No
+En desacuerdo
+Kit de construcción Tactics
+¿Estás de acuerdo?
+Ok
+Kit de construcción Tactics
+Sí
+De acuerdo
+Barricada
+Movedor de base
+Bion
+Pincel circular
+Reducir pincel
+Pincel de rombo
+Aumentar pincel
+Sólido
+Rociar
+Cambiar modo de pincel
+Pincel cuadrado
+Edificios:
+N.º de edificios en el mapa
+Elegir edificio
+Todos
+Elegir todos los edificios
+Jugador
+Elegir edificios del jugador
+Inserta el CD original
+Falló la comprobación del CD
+Puede que uses un reproductor de CD de Windows. Sal a Windows
+No se pudo comprobar el CD
+Torre de cámara
+Equipos
+Alianzas
+Sin Togran
+Permitir bando Togran
+Menú anterior
+Instrucciones
+[No puedes expulsarte a ti mismo]
+Comprobando requisitos de CD
+Créditos
+Elegir mapa
+Mostrar todo
+Mostrar aliados
+Mostrar disponibles
+Pantalla apagada
+El bando requiere reiniciar con el CD de expansión
+Reinicia con el CD de expansión.
+¡Se requiere el CD de expansión!
+Niebla no, sombra no
+Niebla no, sombra sí
+Niebla sí, sombra no
+Niebla sí, sombra sí
+Partida de %s
+NOMBRE DE PARTIDA
+Campaña
+Misión
+Normal
+Normal
+TIPO DE PARTIDA
+Ilimitado
+Generando CRC para comprobar coherencia
+Esperando el minimapa
+Sin dar
+Dar unidades/dinero
+Mano
+Hándicaps SÍ
+Cambio de hándicap no permitido
+Error
+Cambio de Togran no permitido
+Error
+Expulsar jugador
+Te han expulsado de la partida
+Expulsado
+INICIAR
+No hay suficientes jugadores con CD
+Partidas IPX: 1 CD cada 4 jugadores
+%s ha cambiado de CD
+1 CD de expansión por jugador
+o 1 CD original cada 4 jugadores
+%s no puede ser Xenite
+%s no puede ser Shadowhand
+Diferencias entre archivos detectadas
+Tranquilo, no es culpa tuya
+Ejecutable; actualizaciones en www.activision.com
+Jugador: %s
+Parece que el fallo es tuyo
+Bandos extra no disponibles por gráficos
+Error
+El creador quiere iniciar
+La partida tendrá mucha latencia. ¿Jugar igualmente?
+La partida tendrá mucha latencia. ¿Jugar igualmente?
+Aviso
+Alta latencia de red
+Faltan posiciones de inicio
+¡Elige posiciones de inicio!
+%s no ha elegido posición de inicio
+%s no ha elegido posición de inicio
+ChatLaunchNoStartLocation
+%s no ha elegido equipo
+%s no ha elegido equipo
+ChatLaunchNoTeam
+No todos los jugadores están listos
+Algunos jugadores no tienen el mapa
+No se puede iniciar
+Mapa para %d jugadores y hay %d jugadores
+Mapa de %d jug. y hay %d jug.
+ChatLaunchTooManyPlayers
+Partida abierta
+Partida abierta
+Partida cerrada
+Menú principal
+Enorme
+Grande
+Mediano
+Aleatorio
+Pequeño
+%s %dx%d %djug
+MAPAS
+Máx. jugadores: ocho
+Máx. jugadores: cinco
+Máx. jugadores: cuatro
+Máx. jugadores: uno
+Máx. jugadores: siete
+Máx. jugadores: seis
+Máx. jugadores: tres
+Máx. jugadores: dos
+[ALIADO] %s
+Añadir regla
+Aliados
+Enemigo
+Neutral
+Privado
+Público
+[ENEMIGO] %s
+[NEUTRAL] %s
+[No tienes aliados]
+[No tienes enemigos]
+[No eres neutral con nadie]
+Mensajes
+Mostrar minimapa
+MAPA desconocido
+Nada seleccionado
+[Ningún jugador humano elegido]
+Aviso: el mapa no tiene datos de tileset
+Ocho jugadores
+Cinco jugadores
+Cuatro jugadores
+Aleatorio
+Siete jugadores
+Seis jugadores
+Tres jugadores
+Dos jugadores
+OPCIONES
+El escenario %s ya existe. ¿Sobrescribir?
+¿Sobrescribir?
+Posición fija
+Posición aleatoria
+Predeterminado
+Freedom Guard
+Imperium
+Shadowhand
+Togran
+Xenite
+Equipo A
+Equipo B
+Equipo C
+Equipo D
+Equipo E
+Equipo F
+Equipo G
+Equipo H
+Sin equipo
+Disponible
+Cerrado
+CPU (fácil)
+CPU (medio)
+CPU (difícil)
+Humano
+Salir
+Posición aleatoria
+Mapa aleatorio
+Ningún mapa cumple el criterio
+Error
+Número de jugadores
+Tamaño del mapa
+Densidad de minas de taelon
+ALEATORIO %dx%d %djug
+ALEATORIO [Desconocido]
+MAPA ALEATORIO
+Tipo de mapa
+Densidad de pozos de agua
+Reglas
+Esta posición es solo para la IA
+Mapas disponibles
+CANCELAR
+Tamaño del mapa
+Tipo de mapa
+Número de jugadores
+ELEGIR MAPA
+Enviando minimapa ... 
+Unidades predeterminadas
+UNIDADES INICIALES
+Tres perforadoras
+Alianzas
+Hándicap
+Jugador
+Bando
+Configurar acción inmediata
+Configurar multijugador
+Moderada
+Abundante
+Aleatorio
+Escasa
+Nivel téc. 1
+Nivel téc. 2
+Nivel téc. 3
+Nivel téc. 4
+Nivel téc. 5
+Nivel téc. 6
+Nivel téc. predet.
+Solo unidades de nivel 1
+Unidades niv. 2, sin torres grandes
+Todas las unidades de nivel 1 y 2
+Unidades niv. 3, sin superarmas
+Unidades niv. 3, sin Shockwave ni Rift
+Todas las unidades y superarmas
+Nivel téc. del escenario
+No tienes el tileset de este mapa
+Ocultar recursos aliados
+Ver recursos aliados
+El creador ha salido
+Aviso
+Moderada
+Abundante
+Aleatorio
+Escasa
+Enviar mapa
+Abortar
+Tiene mapa
+Necesita mapa
+Jugador
+Jugadores
+Progreso de transferencia
+Recibiendo
+Solicitando transferencia
+Enviando
+Estado
+Desconocido
+Refugio público civil
+Estación de metro civil
+Centro de tránsito civil
+Instalación de investigación EMP
+Civil
+Paciente mental
+Puente horizontal
+Centro cívico
+Comercio civil
+Convoy
+Ocio civil
+Hidrogranja Evapro
+Fábrica civil
+Granja
+Granja de cereal civil
+Hidrogranja civil
+Industria civil
+Plataforma de transporte
+Relé de energía civil
+Refugio público
+Central remota civil
+Residencial civil
+Edificio rural civil
+Espía civil
+Anciano de la aldea
+Estación de metro civil
+Transformador
+Centro de tránsito
+Puente vertical
+Coronel Martel
+Anciano de la aldea
+Menú de comunicaciones
+Vehículo de construcción
+El convoy sale de la base enemiga.
+Dup
+Duplicar objetos seleccionados
+Crear
+Crear un escenario nuevo
+Taelon:
+Recursos totales del mapa
+Cyclone
+Saludos a Daft Punk por este clásico (Da Funk)
+Gran salón
+Cabaña de humo
+Choza grande
+Choza pequeña
+Salón de los ancestros
+Señuelo: planta de montaje avanzada
+Señuelo: instalación de fase avanzada
+Señuelo: planta de montaje
+Señuelo: hospital de campaña
+Señuelo: cuartel general 1
+Señuelo: cuartel general 2
+Señuelo: cuartel general 3
+Señuelo: instalación de fase
+Señuelo: plataforma de rearme
+Señuelo: estación de reparación
+Señuelo: generador de taelon
+Señuelo: centro de entrenamiento
+Señuelo: centro de entrenamiento avanzado
+Supr
+Borrar objetos seleccionados
+Transporte Desiccator
+Transporte de equipo técnico
+Altura
+Pintar altura en el mapa
+Terreno
+Pintar textura de terreno
+Reposición de taelon
+Reposición de agua
+Dispositivo EMP
+Disfruta el nivel en el que estás
+¡Sin CD solo puedes unirte a partidas IPX!
+¡Se requiere el CD!
+Los jugadores sin expansión ignoran sus objetos.
+Los jugadores con expansión ignoran objetos desconocidos.
+Objetos de expansión/desconocidos ignorados sin expansión.
+012345789ABCDEF
+abcdefghijklmnopqrstuvwxyz
+ABCDEFGHIJKLMNOPQRSTUVWXYZ
+Descripción de la condición final
+Condición final de este equipo
+Sin condición final (predeterminada)
+Elegir
+Cancelar
+Archivos de condición final
+Ok
+Elegir condición final
+Elegir condición final del jugador
+Condición final:
+Menú de condiciones finales
+Hacerse enemigo del jugador
+No se puede crear la carpeta %s.
+Ok
+Error al crear la carpeta
+¡No se puede borrar el escenario actual!
+Ok
+Error al borrar el escenario
+¡No se pueden crear escenarios fijos!
+Ok
+Error al crear el escenario
+¡No se pueden borrar escenarios fijos!
+Ok
+Error al borrar el escenario
+¡No se pueden modificar escenarios fijos!
+Ok
+Error al guardar el escenario
+¡No se puede quitar el escenario!
+Ok
+Error al quitar el escenario
+¡Acceso denegado!
+Ok
+Error al guardar el escenario
+No se puede crear el escenario %s.
+Ok
+Error al guardar el escenario
+El escenario %s ya existe.
+Ok
+Error al guardar el escenario
+No se puede cargar el escenario %s.
+Ok
+Error al cargar el escenario
+Exterminator
+Power Striker
+Planta de montaje avanzada
+Instalación de fase avanzada
+Centro de entrenamiento avanzado
+Señuelo: centro de entrenamiento avanzado
+Puesto antiaéreo
+Planta de montaje
+Contaminador de agua
+Cuartel general 1
+Señuelo: cuartel general 1
+Cuartel general 2
+Señuelo: cuartel general 2
+Cuartel general 3
+Señuelo: cuartel general 3
+Plataforma de raíl pesado
+Torreta láser
+Salón del Tratado Lyceano
+Matriz de defensa orbital
+Instalación de fase
+Centro de entrenamiento
+Salón del Tratado Lyceano
+Agua contaminada
+¡Has encontrado una zona secreta!
+Descripción de la FSM de la IA
+Archivo FSM de IA actual
+Sin FSM para este jugador (predeterminada)
+Elegir
+Cancelar
+Archivos FSM
+Ok
+Elegir FSM
+Elegir FSM de IA del jugador
+FSM de IA
+Hospital de campaña
+Señuelo: hospital de campaña
+Médico de campaña
+Borrar
+Borrar escenario seleccionado
+Menú Archivo
+Flak Jack
+Carguero
+Fury
+Edificios
+Cancelar
+Predeterminado
+Borrar
+Salir
+Cargar
+Guardar
+Unidades
+Ilimitado
+Gant
+Tanque Gemini
+El Grendel Blanco
+Grendel
+Jinete de Grendel
+Lynx Carriden
+Torreta láser
+Torreta de plasma
+Guardian
+Bombardero Hades
+Artillería Hellstorm
+Puente horizontal
+Secuestrador
+Carguero aerodeslizador
+Señuelo
+Mejorar
+NO
+SÍ
+Aliados
+Todos
+Créditos
+Enemigos
+Neutral
+Ninguno
+Unidades
+¿Estás seguro?
+¡Disco lleno!
+Dar %dc a %s
+Dar a %s %d unidad
+Dar a %s %d unidades
+Soltar
+Borrar
+Salir a Windows
+Cargar
+Repetir objetivo
+Cargar/guardar partida
+Ceder el control
+Guardar
+Empezar de nuevo
+Abortar
+Continuar
+Explorar
+Hostigar
+Buscar y destruir
+Vigilar
+Perseguir
+Predeterminado
+Fijar predet.
+OK
+Fijar punto de salida
+Mover en formación
+Transformar
+Recoger/Desplegar
+Fase
+Destransformar
+Autodestrucción
+Salir de fase
+Vender agua
+Borrar todo
+Borrar
+Deseleccionar
+Ir
+Guardar ruta
+Añadir puntos de ruta
+Planta de montaje avanzada
+Centro de entrenamiento avanzado
+Puesto antiaéreo
+Planta de montaje
+Centro de investigación Desiccator
+Centro de investigación Desiccator
+Centro de investigación genética
+Centro de investigación de control mental
+Cuartel general 1
+Cuartel general 2
+Cuartel general 3
+Centro de investigación aerodeslizador
+Centro de investigación aerodeslizador
+Acelerador de neutrones
+Valla perimetral
+Torreta de plasma
+Prisión
+Puerta temporal
+Creador de grieta
+Centro de entrenamiento
+Agua contaminada
+Contaminador de agua
+Complejo de extracción de agua
+Complejo de extracción de agua
+Jug+
+Subir jugador de la selección
+Aceptar
+Añadir jugador
+[Dirección de Internet]
+[dirección de Internet]
+Menú anterior
+Cancelar
+Crear partida
+Borrar jugador
+IP de Internet del jugador
+Nombre del jugador
+Editar jugador
+Cerrado
+Dirección no válida ..
+Sin respuesta ...
+Abrir
+%s partida de %d jugadores ...
+Esperando respuesta ..
+Dirección IP
+Unirse a partida
+Latencia
+Pérdida
+Menú principal
+[nombre]
+Jugadores
+Estado de conexión
+Modificar lista de IP de jugadores
+IP manual
+Infiltrador
+CONSEJO: para usar el Infiltrador, mira REPETIR OBJETIVO en el MENÚ.
+Transporte de tropas Invader
+Menú anterior
+Crear partida
+%d jugador(es)
+Sin respuesta ...
+En curso ...
+Esperando jugadores ...
+Unirse a partida
+Menú principal
+Partidas encontradas en la red
+Jugadores en la partida
+Red local (IPX)
+Jeb Radec
+Karoch
+Anciano de la aldea
+Puente horizontal grande
+Puente vertical grande
+Perímetro
+Perímetro
+Iniciar
+Iniciar escenario
+Cargar
+Cargar escenario seleccionado
+Antiaéreo móvil
+Señuelo: antiaéreo móvil
+Sonido de muerte
+Avanzado
+Básico
+Comportamientos
+Edificios
+Cargando
+CPU
+En construcción
+Mostrar créditos
+Ruta actual
+Daño
+Demoliendo
+Desactivado
+¿Desconectar a estos jugadores?
+Archivos
+Atacar el suelo
+¿Pasar a un jugador?
+Independencia
+Ataque
+Tiempo de red agotado
+No hay instrucciones para esta misión
+No hay mejora disponible
+%d en cola
+Opciones
+Órdenes
+(la alternativa es esperar)
+Recogiendo
+Dirección de ruta
+PAUSA
+Jugadores
+Encender/apagar edificio
+Alcance de persecución
+Apagando
+Apagado
+Encendiendo
+Reparar edificio
+Rutas guardadas
+Vender/cancelar edificio
+Elige un edificio para mejorar
+Detener unidades
+Tolerancia
+Unidades
+Desplegando
+Mejorando
+Mejorar %dc
+Venta forzosa: %d créditos
+Misión fallida
+Misión cumplida
+Ruta %d
+Nada seleccionado
+Error entre partidas - revisa las versiones
+Error entre partidas - revisa las versiones
+La partida guardada está obsoleta.
+¿Sobrescribir el archivo?
+No
+Ahora
+Partida en curso
+Error
+No se pudo unir a la partida
+Error
+Puede que haya visto dónde cayó la nave espía.
+Intentamos contactar con el doctor....
+El doctor ha perdido la cabeza. Id al centro de investigación a investigar.
+Los sensores detectan un escuadrón de Cyclones acercándose rápido.
+La alianza ha cambiado
+Los Descendientes se alían con nosotros. Envían guerreros a ayudar.
+Un aliado te está atacando
+Aliado derrotado
+%s solicita una alianza
+Aliado bajo ataque
+Estás bajo ataque
+Comandante: las tormentas solares han averiado nuestro transmisor.
+Biocom nivel 1 listo, el territorio puede reclamarse
+Biocom nivel 1 en construcción
+El centro de control mental del Dr. Lahman está al este.
+Construcción cancelada
+Edificio destruido
+¡Edificio saboteado!
+No puedes construir ahí
+Cambio de participantes
+%s ha cambiado la velocidad
+Las fuerzas Descendientes pasan a nuestro control
+Biocom nivel 2 en construcción, territorio casi reclamado
+Un mapa indica que la nave cayó en una zona rocosa al noreste.
+El Imperium intenta evacuar el Desiccator.
+Destruye el transporte Desiccator.
+Destruye todas las fuerzas del Imperium y la Freedom Guard.
+Lynx: la seguridad perimetral nos ha detectado... Preparaos.
+Lynx: la Aldea de las Nueve Lunas está al norte.
+¡Los Engañadores ocupan la Aldea de las Nueve Lunas!
+El equipo %d ha cumplido el estado %d
+Ahora en el estado %d
+Entrando en estado - archivo: %s
+¡Id por la carretera al noreste hasta el punto de extracción!
+Construyendo instalación
+Instalación completada
+Bien hecho. Asegurad el último edificio de la Matriz Osiris para la llegada del coronel Bovarr.
+Primero debemos reunirnos con el Consejo de Ancianos. Esperan al oeste.
+%s ha puesto una bandera en el mapa
+¡Un androide intenta escapar!
+Has dado %d créditos a %s
+Para asegurar la paz, prepárate para la guerra.
+Datos recuperados. ¡Llevad al equipo técnico al punto de extracción ya!
+¡Intrusos en el santuario del Grendel Blanco!
+Grupo táctico creado
+Comandante: hemos recuperado el contacto con la fuerza Hades.
+Están transmitiendo nuestra posición. ¡Queda poco tiempo!
+Unidad curada
+Curando unidad
+Cargando partida [%s]
+Guardando partida [%s]
+Comandante: los técnicos necesitan unos minutos más. ¡Hay que resistir!
+Saliendo del estado - archivo: %s
+¡Nos han detectado! Las antenas satélite se activan.
+Osiris ha fallado...........
+Energía baja
+Lynx: hay Xenites salvajes al oeste. Podemos usarlos para recuperar la aldea.
+Bien hecho. Toma estos refuerzos y reconstruye tu base.
+Cuando tengas fuerzas suficientes, aplasta a los invasores de la Freedom Guard.
+¡Tus tropas están siendo adoctrinadas!
+Misión fallida
+Misión cumplida
+Jeb Radec ha muerto. Las fuerzas enemigas se amotinan y se unen a ti.
+Selecciona una sola unidad
+Selecciona al menos una unidad
+Nuevo enemigo
+Nuevas instalaciones disponibles
+Nuevas unidades disponibles
+Créditos insuficientes
+¿Dónde está el Desiccator? No tendrás ayuda hasta que me lo traigas.
+No hay ruta para el traspaso
+No hay unidades en la ruta
+Objetivo fallido
+Objetivo cumplido
+Has recibido %d créditos de %s
+%s ha pausado la partida
+Instalación de fase desconectada
+Instalación de fase conectada
+Transporte de fase disponible
+Tecnología adquirida
+Energía crítica
+Instalación principal elegida
+Has liberado prisioneros de un campo Shadowhand.
+Protege la matriz de defensa orbital de la Freedom Guard.
+Has descargado fotos aéreas del ordenador de la nave espía.
+Reparando unidad
+Creador de grieta cargado
+Misión guardada
+Partida guardada no válida
+Partida guardada obsoleta
+Dicen que los generadores de defensa (azules) están ocultos lejos al sureste.
+Si no te rindes ante ellos, destruirán nuestra aldea.
+Elige una ruta global
+Consola en modo un jugador
+El infiltrador ha robado planos
+Escuadra 0 elegida
+Escuadra 1 elegida
+Escuadra 2 elegida
+Escuadra 3 elegida
+Escuadra 4 elegida
+Escuadra 5 elegida
+Escuadra 6 elegida
+Escuadra 7 elegida
+Escuadra 8 elegida
+Escuadra 9 elegida
+Comandante: la recuperación de datos tardará más. Atrincheraos.
+Puerta temporal lista
+Grieta temporal detectada
+Id al laboratorio de Togra.
+Espía descubierto: equipo %d, %s
+Espía infiltrado: %s
+Base bajo ataque
+Generando unidades
+Unidad capturada
+Unidad completada
+Unidad destruida
+Unidad curada
+Unidad liberada
+Unidad recibida
+Unidad reparada
+Unidades de la ruta seleccionadas
+Unidad transferida
+%s ha reanudado la partida
+Mejora disponible
+Mejora completada
+Vehículo completado
+¡Las fuerzas Shadowhand destruyen la aldea!
+El Grendel Blanco ha vuelto al Salón de los ancestros.
+¡El ejército del Chamán Ciego se une a la batalla!
+Estos guerreros se esconden de la Shadowhand. Esperan órdenes.
+Has recibido %d créditos
+INTERNET
+MENÚ PRINCIPAL
+Red local [IPX]
+IP MANUAL
+Esperando a que se cree la partida
+Esperando
+MÓDEM TELEFÓNICO
+Se ha cortado la conexión del MÓDEM
+MÓDEM desconectado
+El MÓDEM sigue conectado, ¿jugar otra vez?
+MÓDEM conectado
+El nombre debe tener al menos 3 caracteres
+El nombre no puede empezar con espacios
+Error
+Error
+El nombre no puede terminar con espacios
+Error
+Servidor no disponible. Conéctate a otro.
+El servidor de Dark Reign no está disponible
+Error
+Topología IPX no disponible
+Topología IPX no disponible
+Error
+No se puede conectar a Internet.
+Topología de Internet no disponible
+Error
+Topología de módem no disponible
+Topología de módem no disponible
+Error
+Topología serie no disponible
+Topología serie no disponible
+Error
+Nombre del jugador:
+SERIE/MÓDEM NULO
+Conexión multijugador
+No se pudo buscar actualizaciones
+Error
+¡Número de versión no válido!
+Error
+No puedes jugar en red sin el parche
+Aviso
+Necesitas la última versión para jugar por Internet
+Necesitas la última versión para jugar por Internet
+Versión incorrecta
+Buscando actualizaciones en Internet
+Buscando actualizaciones en Internet
+Version 1.4 (English)
+Version 1.1 (English)
+Civil
+Paciente mental
+Opciones de mapa:
+Mártir
+Máscaras de casillas
+Mecánico
+Menú
+Salir del editor al menú principal
+Mercenario
+Mercenario V
+Proyector de grieta móvil
+Aceptar
+Añadir jugador
+Contestar
+Contestando ...
+Menú anterior
+Configurar módem
+Conectando módem....
+Borrar jugador
+¿Borrar esta entrada de la agenda?
+Confirmar borrado
+Marcar
+Tonos
+Método de marcación
+Pulsos
+Marcando ...
+Teléfono del jugador
+Nombre del jugador
+Editar jugador
+Error al contestar
+Error al marcar
+Cadena de inicialización
+Menú principal
+[nombre]
+Jugadores
+[número de teléfono]
+Números de teléfono
+Agenda
+Puerto del módem
+Elegir módem
+CANCELAR
+Esta estación ha aceptado la llamada
+Estado de la llamada
+Conexión establecida
+Tono de marcado detectado
+Marcando ...
+La llamada se ha cortado
+Llamada cortada: línea ocupada
+Llamada cortada: sin respuesta
+Llamada cortada: sin tono
+La otra parte cortó la llamada
+Llamada cortada: rechazada por la otra parte
+Llamada cortada por un motivo desconocido
+Esta estación puede supervisar llamadas
+Esta estación es dueña de la llamada
+La llamada continúa
+El teléfono está sonando...
+Elegir módem a usar
+Modificar lista de teléfonos
+Configuración del módem
+Modificar lista de teléfonos
+Conexión por módem
+No se pudo conectar a la partida
+Error
+No se pudo iniciar la interfaz del módem
+Error
+No hay módem elegido en la configuración
+Aviso
+No hay número elegido para marcar
+Aviso
+¡Alerta! Han llegado nuevas órdenes. Una misión secreta ha fracasado.
+Como única fuerza en la zona, te toca salvar la operación.
+Se ha hallado un punto débil vital en los generadores de grieta, pero para
+aprovecharlo necesitamos los planos del creador de grieta del Imperium. Nuestro espía ya
+está en el CG enemigo. Mételo dentro, roba los planos y tráelo
+a tu base cuanto antes.
+Complejo biotecnológico nivel 1
+Complejo biotecnológico nivel 2
+La partida está cerrada
+Aviso
+La partida está bloqueada
+Aviso
+Tiempo agotado al unirse
+Aviso
+El nombre ya está en uso
+Aviso
+Hay demasiados jugadores
+Aviso
+Puedes unirte
+Aviso
+Neutral con el jugador
+Matriz
+Pincel circular
+Pincel de rombo
+Pincel cuadrado
+Tamaño de pincel
+Pinceles
+Elegir superposición(es)
+Predeterminado
+Comportamiento predeterminado
+Vigilar
+Comportamiento de vigilancia
+Perseguir
+Comportamiento de persecución
+Ajustes de comportamiento
+Daño
+Tolerancia
+Alto
+Las unidades luchan a muerte
+Bajo
+Las unidades buscan reparación
+Medio
+Hostigar
+Orden: hostigar
+Independencia
+Alto
+Apuntan a unidades y edificios
+Bajo
+No apuntan automáticamente
+Medio
+Apuntan a unidades
+Persecución
+Alcance
+Alto
+Persiguen a los enemigos
+Bajo
+No persiguen enemigos
+Medio
+Solo se mueven en su alcance
+Explorar
+Orden: explorar
+Buscar y destruir
+Orden: buscar y destruir
+Usar por defecto
+Predeterminado para nuevas unidades
+Órdenes:
+Menú órdenes/config.
+Androide Osiris
+Sin recursos de cristal
+Jugador %d: sin posición inicial
+No hay jugadores definidos
+Sin recursos de agua
+Solo hay un jugador definido
+Outrider
+Pendientes para completar el mapa
+Pendientes:
+Todos
+Elegir todas las superposiciones
+Superposiciones:
+N.º de superposiciones
+Sin duplicados
+Quitar superposiciones duplicadas
+Todos
+Elegir todas las superposiciones
+Las unidades recorren la ruta en bucle
+Las unidades siguen la ruta hasta el final
+Las unidades van y vuelven
+Dirección de ruta:
+Añadir puntos de ruta
+Añadir puntos a la ruta en edición
+Asignar ruta a la unidad
+Asignar ruta a las unidades elegidas
+Borrar todo
+Borrar ruta en edición
+Copiar puntos de ruta
+Copiar ruta elegida a la ruta en edición
+Borrar
+Borrar puntos elegidos
+Puntos de ruta:
+Menú de rutas
+Transporte de fase
+Tanque de fase
+Cancelar
+No generar el terreno
+Grano: 1=fino 9=grueso
+Grano:
+Ajustar grano
+Ok
+Generar el terreno
+Generar terreno
+Vista previa del mapa
+Aleatorio
+Elegir semilla aleatoria
+Una semilla aleatoria
+Semilla:
+Nivel del agua
+Nivel del agua:
+Ajustar nivel del agua
+Tanque de plasma
+Señuelo: tanque de plasma
+Menú opciones de jugador
+Elegir jugador 1
+Elegir jugador 2
+Elegir jugador 3
+Elegir jugador 4
+Elegir jugador 5
+Elegir jugador 6
+Elegir jugador 7
+Elegir jugador 8
+Elegir jugador neutral
+Equipo %c
+Fijar equipo del jugador
+Opciones de jugador:
+Relaciones entre jugadores
+Freedom Guard
+Bando: Freedom Guard
+Imperium
+Bando: Imperium
+Civil
+Bando: civiles
+Togran
+Bando: Togran
+Xenite
+Bando: Xenite
+Shadowhand
+Bando: Shadowhand
+Bando del jugador:
+Pos. inicial
+Fijar posición inicial
+Colgar
+Tiene CD
+No
+Sin CD
+Ok
+Sí
+Prisionero
+Cancelar
+No sobrescribir el escenario
+El escenario %s ya existe. ¿Sobrescribirlo?
+Ok
+Sobrescribir este escenario
+¡Espera!
+Cancelar
+No guardar el escenario
+El escenario %s ha cambiado. ¿Guardarlo?
+No
+Salir sin guardar
+Ok
+Guardar escenario
+¡Espera! ¿Guardar escenario?
+Sí
+Guardar y salir
+Salir
+Salir del editor Tactics
+R.A.T. Mk 2
+Raider
+Raider V
+Aleatorio
+Generar terreno aleatorio
+Transporte blindado rápido
+Reaper
+Plataforma de rearme
+Dron de reconocimiento
+NuevaReg
+Dibujar una región nueva
+Plataforma de transporte
+Estación de reparación
+Señuelo: estación de reparación
+Creador de grieta
+Civil armado
+Paciente mental
+Agradecimiento especial a Shaft por una experiencia inolvidable (Roobarb & Custard)
+Estación Com Link
+Antena satélite
+CRÉDITOS DRE
+AVANZADO
+GESTIÓN DE RUTAS
+CONTROL IA DE UNIDADES
+ENTRENAMIENTO
+ARCHIVO
+SUBIR UN NIVEL
+PARTIDAS DISPONIBLES
+ATRÁS
+BÁSICO
+INGENIERÍA DE COMBATE
+GESTIÓN DE RECURSOS
+ENTRENAMIENTO
+EDIF.
+INSTRUCCIONES
+Más claro
+CIVILES
+RECOGIDO
+CPU
+KIT DE CONSTRUCCIÓN
+CONTINUAR
+CREADO
+CRÉDITOS
+CRÉDITOS DR
+MISIONES PROPIAS
+ELEGIR MISIÓN PROPIA
+Más oscuro
+INFORME FINAL
+BORRAR
+DESTRUIDO
+DARK REIGN EXPANSIÓN
+Freedom Guard
+Imperium
+Shadowhand
+Xenite
+FREEDOM GUARD
+HUMANO
+IMPERIUM
+ACCIÓN INMEDIATA
+INICIAR
+CARGAR
+CARGAR/GUARDAR
+Cargar/guardar expansión
+CARGAR PARTIDA
+CARGAR PARTIDA
+CARGAR PARTIDA GUARDADA
+ELEGIR PARTIDA GUARDADA
+PERDIDO
+INTERFAZ PRINCIPAL
+MENÚ PRINCIPAL
+TAMAÑO
+MISIÓN
+Entrenamiento 1
+Entrenamiento 2
+Entrenamiento 3
+Entrenamiento 4
+En misión 1
+En misión 2
+En misión 3
+En misión 4
+En misión 5
+En misión 6
+En misión 7
+En misión 8
+En misión 9
+En misión 10
+En misión 11
+En misión 12
+En misión 13
+En misión 14
+En misión 15
+En misión 16
+En misión 17
+En misión 18
+En misión 19
+En misión 20
+Guardado en el puente
+Guardado en la expansión
+ASALTO A ALCINE
+CIELO ENVENENADO
+FUGA DE PRISIÓN
+OCUPACIÓN DE TERON
+ASALTO AL AGUA DE KENDRICK
+INFILTRACIÓN EN MALIK
+SUBTERFUGIO
+EL DESICCATOR
+LA CURA
+ASEDIO DE INDRA
+ÚLTIMA DEFENSA
+GOLPE MORTAL
+PROGRESO DE MISIONES
+Entrenamiento 1
+Entrenamiento 2
+Entrenamiento 3
+Entrenamiento 4
+Misión 1
+Misión 2
+Misión 3
+Misión 4
+Misión 5
+Misión 6
+Misión 7
+Misión 8
+Misión 9
+Misión 10
+Misión 11
+Misión 12
+Misión 13
+Misión 14
+Misión 15
+Misión 16
+Misión 17
+Misión 18
+Misión 19
+Misión 20
+1: Reconocimiento
+2: La traición
+3: Operación Doble
+4: Fuego contra fuego
+5: El Octágono
+6: Choque de nieve
+7: Fin del juego
+1: Asalto silencioso
+2: Primer contacto
+3: La caballería Carriden
+4: Génesis
+5: Batalla de Ninevah
+6: Apagón
+7: Sacrificio de los Marcados
+MULTIJUGADOR
+Inserta el CD de Dark Reign antes de continuar.
+¡Reinicia con un CD!
+¡Reinicia con un CD de expansión!
+Inserta el CD de expansión de Dark Reign para continuar.
+Inserta el CD original de Dark Reign para continuar.
+¡Reinicia con un CD original!
+NÚMERO DE ENEMIGOS
+OPCIONES
+JUGADOR
+JUGAR MISIÓN PROPIA
+MENÚ ANTERIOR
+SALIR
+SALIR AL MENÚ PRINCIPAL
+SALIR A WINDOWS
+¿Salir sin guardar? Pulsa '%s' para SALIR.
+REPETIR
+VER INTRO OTRA VEZ
+REPETIR MISIÓN
+GUARDAR
+MISIONES PROPIAS GUARDADAS
+PARTIDAS GUARDADAS
+Partidas guardadas
+GUARDAR PARTIDA
+UBICACIÓN
+GUARDAR PARTIDA
+Guardar como:
+Shadowhand
+Reconocimiento
+La traición
+Operación Doble
+Fuego contra fuego
+El Octágono
+Choque de nieve
+Fin del juego
+BANDO
+UN JUGADOR
+OPCIONES UN JUGADOR
+DARK REIGN
+NUEVA PARTIDA
+Estadísticas de misión
+Edificios creados	%d	%d
+Edificios destruidos	%d	%d
+Edificios perdidos	%d	%d
+Civ
+FG
+Imp
+SH
+Xen
+Taelon recogido	%d	%d
+Unidades creadas	%d	%d
+Unidades destruidas	%d	%d
+Unidades perdidas	 	%d	%d
+Agua recogida	%d	%d
+TAELON
+TOGRAN
+UNIDADES
+AGUA
+Xenite
+Asalto silencioso
+Primer contacto
+La caballería Carriden
+Génesis
+Batalla de Ninevah
+Apagón
+Sacrificio de los Marcados
+Señuelo: S.C.A.R.A.B.
+Escudo S.C.A.R.A.B.
+Saboteador
+Guardar como ...
+Guardar con otro nombre
+Guardar
+Guardar escenario elegido
+¿Modificado?
+Cancelar
+No crear el escenario
+Alto del mapa
+Alto del mapa:
+Nombre del nuevo escenario
+Nombre:
+Ok
+Crear el escenario
+Crear escenario 
+Ancho del mapa
+Ancho del mapa:
+Creando %s .. Espera.
+Creando escenario
+Borrando escenario .. %s
+Borrar escenario
+Archivo de escenario:
+Elige un escenario para editar
+Cargando %s .. Espera.
+Cargando escenario
+Nombre del escenario actual
+Número de jugadores
+Cancelar
+No borrar este escenario
+¿Borrar el escenario %s?
+Ok
+Borrar este escenario
+Borrar escenario
+Cancelar
+Nuevo nombre:
+Ok
+Guardar escenario como
+Escribiendo %s .. Espera.
+Guardando escenario
+Tamaño del mapa
+Misiones de un jugador
+Mapas multijugador
+Misiones multijugador
+Campañas multijugador
+Misiones multijugador
+Tipo de escenario
+Cambiar tipo de escenario
+Explorar
+Scout Runner
+Todos
+Elegir todos los objetos
+Menú anterior
+Crear partida
+Unirse a partida
+Menú principal
+Velocidad en baudios
+Puerto COM
+Configurar puerto COM
+Conexión serie
+No se pudo iniciar la interfaz serie
+No se pudo iniciar la interfaz serie
+Error
+Pos. inicial
+Fijar posición inicial del jugador
+Onda de choque
+Shredder
+Shadowblade
+Señuelo: Shadowblade
+Señuelo: Shredder
+FG
+Bando: FG
+IMP
+Bando: IMP
+Civil
+Bando: civiles
+Togran
+Bando: Togran
+Tanque de escaramuza
+Sky Bike
+Fortaleza celeste
+Cruce de puente
+Puente horizontal pequeño
+Puente vertical pequeño
+Barricada
+Barricada
+Francotirador
+Spider Bike
+Spider Bike V
+Créditos iniciales
+Fijar créditos iniciales
+Jugador
+Resumen:
+Menú de estado
+Total
+Zombi suicida
+Mira cerca del centro izquierdo del mapa...
+Cruce de puente
+Puente horizontal
+Puente vertical
+Instalación de fase
+Tanque Tachion
+Señuelo: tanque Tachion
+Taelon
+Generador de taelon
+Cazatanques
+Nivel téc.:
+Fijar nivel téc. del escenario
+Terraformador de pantano
+Terraformador de carretera
+Altura
+Tamaño de pincel
+Pinceles
+Terreno anterior
+Terreno siguiente
+Cargando %s .. Espera.
+Cargando terreno
+Máscaras
+Terreno:
+Terreno actual
+Sig.
+Cargar siguiente juego de terreno
+Opciones de terreno:
+Pintar
+Ant.
+Cargar juego de terreno anterior
+Casillas
+Menú de terreno
+Zoom
+Elegir textura de terreno
+Variación aleatoria/fija
+Mostrar ID
+Ocultar ID
+Alternar ID de los objetos elegidos
+Mostrar jug.
+Ocultar jug.
+Alternar número de jugador
+Planta de montaje avanzada
+Centro de entrenamiento avanzado
+Puesto antiaéreo
+Planta de montaje
+Taller de Togra
+Cuartel general togran
+Cuartel general 1
+Cuartel general 2
+Cuartel general 3
+Nave de desembarco togran
+Torreta láser togran
+Monolito
+Laboratorio de Togra
+Centro de entrenamiento
+Ranger
+Tanque aerodeslizador de triple raíl
+Tanque aerodeslizador de triple raíl V
+Humano
+Taelon
+Opciones
+Fase
+Elegir
+Todos
+Civil
+Freedom Guard
+Imperium
+SinBorde
+Quitar bordes del terreno
+Unidades:
+N.º de unidades en el mapa
+Elegir unidad
+Todos
+Elegir todas las unidades
+Jugador
+Elegir unidades del jugador
+Elegir equipo
+Elegir unidades del jugador
+Agua:
+Agua total en el mapa
+Manantial de agua pura
+Plataforma de lanzamiento de agua
+Valor (miles):
+Valor total en miles
+Acercar
+Alejar
+Zoom
+Acercar/alejar

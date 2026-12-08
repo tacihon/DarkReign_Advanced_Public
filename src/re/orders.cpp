@@ -1,4 +1,6 @@
 #include "orders.h"
+#include "adv_gameplay.h"
+#include "adv_attackmove.h"
 #include "dk_data.h"
 #include <cstdio>
 #include "ai.h"
@@ -511,8 +513,10 @@ void Orders_InterpretUnitMoveOrders(ORDER* order) {
     ITERATOR iterator{};
     Iterate_UnitInitList(&iterator, selection);
     while (auto* unit = Iterate_UnitNextList(&iterator)) Orders_StopAutoMoveAndClearNextState(unit);
+    const bool attack_move = order->payload[0] == adv::kAttackMoveMode && adv::SinglePlayer();
     Units_SOrderMoveGroup(selection, get<std::uint16_t>(*order, 2), get<std::uint16_t>(*order, 4),
-                          order->payload[0], order->flags);
+                          attack_move ? 0 : order->payload[0], order->flags);
+    if (attack_move) adv::AttackMove_Begin(selection);
 }
 
 void Orders_InterpretUnitRotate(UNIT* unit, ORDER* order) {
@@ -522,7 +526,11 @@ void Orders_InterpretUnitRotate(UNIT* unit, ORDER* order) {
 void Orders_InterpretUnitFireAtGround(UNIT* unit, ORDER* order) {
     TARGET target{};
     Target_Setup(&target, 1, nullptr, nullptr, get<std::uint16_t>(*order, 0), get<std::uint16_t>(*order, 2));
-    order_attack(unit, &target, order->payload[4]);
+    // Advanced: the player's Shift+A on the ground (stock: fire only from where the
+    // unit stands) moves the unit until the spot is within range, then fires.
+    int mode = order->payload[4];
+    if (mode == 1 && adv::PlayerTeam(unit->team)) mode = 0;
+    order_attack(unit, &target, mode);
 }
 
 void Orders_InterpretUnitSelfDestruct(UNIT* unit, ORDER*) {
@@ -563,9 +571,11 @@ void Orders_InterpretFireAtUnit(ORDER* order) {
     ITERATOR iterator{};
     Iterate_UnitInitList(&iterator, selection);
     while (auto* unit = Iterate_UnitNextList(&iterator)) {
+        // Advanced (single player): medics/repairers treat a friend even when
+        // several of them were sent together.
+        const bool friendly = Team_AgreedRelation(unit->team, victim->team, 4) != 0;
         if ((unit->type->flags & 0x04000000U) &&
-            (interpreted_selection()[order->flags].count != 1 ||
-             !Team_AgreedRelation(unit->team, victim->team, 4))) continue;
+            ((!adv::SinglePlayer() && interpreted_selection()[order->flags].count != 1) || !friendly)) continue;
         order_attack(unit, &target, order->payload[4]);
     }
 }
@@ -639,16 +649,21 @@ void Orders_InterpretUnitBoardBuilding(UNIT* unit, ORDER* order) {
 }
 
 void Orders_InterpretUnitTenacity(UNIT* unit, ORDER* order) {
+    // Advanced (single player): a unit on a mission keeps the mission's pursuit.
+    if (adv::SinglePlayer() && unit->current_order.kind == 18) return;
     Orders_StopAutoMoveAndClearNextState(unit);
     Units_SetUserTenacity(unit, order->payload[0]);
 }
 
 void Orders_InterpretUnitSelfPreservation(UNIT* unit, ORDER* order) {
-    Orders_StopAutoMoveAndClearNextState(unit);
+    // Advanced (single player): changing damage tolerance does not end a mission.
+    if (!(adv::SinglePlayer() && unit->current_order.kind == 18)) Orders_StopAutoMoveAndClearNextState(unit);
     Units_SetUserSelfPreservation(unit, order->payload[0]);
 }
 
 void Orders_InterpretUnitAutonomy(UNIT* unit, ORDER* order) {
+    // Advanced (single player): a unit on a mission keeps the mission's autonomy.
+    if (adv::SinglePlayer() && unit->current_order.kind == 18) return;
     Orders_StopAutoMoveAndClearNextState(unit);
     Units_SetUserAutonomy(unit, order->payload[0]);
 }
@@ -1147,10 +1162,22 @@ int Orders_InterpretOrder() {
         return 1;
     }
     const auto each = [&](OrderUnitHandler handler) { Orders_InterpretUnitOrders(order, handler); };
+    // Advanced: any new order for units ends their attack-move.
+    switch (order->type) {
+    case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: case 0x0A: case 0x0D:
+    case 0x1D: case 0x1E: case 0x1F: case 0x20: case 0x21: case 0x2E: case 0x32: case 0x34:
+    case 0x37: case 0x38: case 0x39: case 0x3A: case 0x3B: case 0x3E: case 0x45: case 0x46:
+        adv::AttackMove_Cancel(&interpreted_selection()[team]);
+        break;
+    default: break;
+    }
     switch (order->type) {
     case 0x00: Orders_InterpretClearSelected(order); break;
     case 0x01: Orders_InterpretAddSelected(order); break;
-    case 0x02: each(Orders_InterpretUnitStop); break;
+    case 0x02:
+        each(Orders_InterpretUnitStop);
+        if (adv::Hold_TakeRequest(team) && adv::SinglePlayer()) adv::Hold_Begin(&interpreted_selection()[team]);
+        break;
     case 0x03: Orders_InterpretUnitMoveOrders(order); break;
     case 0x04: each(Orders_InterpretUnitRotate); break;
     case 0x05: each(Orders_InterpretUnitFireAtGround); break;

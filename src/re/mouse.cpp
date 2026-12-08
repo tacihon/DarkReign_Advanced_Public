@@ -1,4 +1,5 @@
 #include "mouse.h"
+#include "adv_controls.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -170,6 +171,8 @@ void set_position(int x, int y) {
     }
 }
 
+bool middle_origin = false; // Advanced: this right-button event is the middle button
+
 void button_event(unsigned button, bool down, unsigned time, int x, int y) {
     button_state() &= ~button;
     if (down) button_state() |= button;
@@ -180,6 +183,7 @@ void button_event(unsigned button, bool down, unsigned time, int x, int y) {
     event.y = y;
     event.buttons = button_state();
     event.modifiers = static_cast<std::uint8_t>(::dk::Key_CustomKeyState());
+    if (middle_origin) event.modifiers = static_cast<std::uint8_t>(event.modifiers | adv::kMiddleButtonModifier);
     event.time = time;
 
     const bool left = button == left_button;
@@ -334,6 +338,16 @@ void Mouse_HandleButton(bool left, bool down, unsigned time, int x, int y) {
     if (Video_FullScreen()) current_position(x, y);
     else clamp(x, y);
     button_event(button, down, time, x, y);
+}
+
+void Mouse_HandleMiddleButton(bool down, unsigned time, int x, int y) {
+    if (!acquired) return;
+    if (((button_state() & right_button) != 0) == down) return;
+    if (Video_FullScreen()) current_position(x, y);
+    else clamp(x, y);
+    middle_origin = true;
+    button_event(right_button, down, time, x, y);
+    middle_origin = false;
 }
 
 int Mouse_GetBufferedEvent(DK_MOUSE_EVENT* event) {

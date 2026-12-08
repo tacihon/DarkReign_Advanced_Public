@@ -284,6 +284,12 @@ void IGI_ZHandlerTRDELO(int event);
 void IGI_ZHandlerCOVALU(int event);
 void IGI_HandlePause(const char* name, int state);
 
+// Advanced: building groups (number keys) for the save sidecar.
+void IGI_AdvClearBuildingGroups();
+int IGI_AdvBuildingGroupIds(int group, int* ids, int capacity);
+void IGI_AdvAddToBuildingGroup(int group, BUILDING* building);
+int IGI_AdvBuildingGroupOf(const BUILDING* building);
+
 } // namespace dk
 
 // GroupSelectUnitsInPixelRect starts at 0x004AF180; 0x004AF170 is in the preceding jump table.

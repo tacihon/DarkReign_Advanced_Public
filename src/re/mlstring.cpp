@@ -14,6 +14,7 @@
 #include "debug.h"
 #include "tlog.h"
 
+#include "adv_settings.h"
 #include "crc32.h"
 #include "packman.h"
 #include "str.h"
@@ -333,7 +334,36 @@ void MLString_CloseAddons() {
     }
 }
 
+namespace {
+// Advanced: strings replaced in every language. "Quit to Win95" (shell options /
+// pre-mission menu) reads "Exit to Windows".
+const char* advanced_override(const char* key) {
+    if (!key) return nullptr;
+    const auto same = [](const char* a, const char* b) {
+        for (; *a && *b; ++a, ++b) {
+            const char x = (*a >= 'a' && *a <= 'z') ? static_cast<char>(*a - 32) : *a;
+            const char y = (*b >= 'a' && *b <= 'z') ? static_cast<char>(*b - 32) : *b;
+            if (x != y) return false;
+        }
+        return *a == *b;
+    };
+    if (!same(key, "SS_QUIT_TO_WIN95")) return nullptr;
+    static const std::string language = adv::GetString("Game", "Language", "en");
+    if (language == "ko") return "\x8E""\xF5""\x84""\xEF""\x8E""\xDA""\x88""\xC6"" \x83""\xA7""\x81""\x82""\x82""\xA2";
+    if (language == "de") return "Zu Windows beenden";
+    if (language == "fr") return "Quitter vers Windows";
+    if (language == "es") return "Salir a Windows";
+    if (language == "it") return "Esci a Windows";
+    if (language == "pt") return "Sair para o Windows";
+    return "Exit to Windows";
+}
+} // namespace
+
 std::int32_t MLString_KeyLookup(const char* key, char* output, std::uint32_t capacity, std::int32_t log_missing) {
+    if (const auto* text = advanced_override(key)) {
+        strmcpy(output, text, capacity);
+        return 1;
+    }
     std::uint32_t crc;
     const auto* match = find_key(key, crc);
     strmcpy(output, match ? match->text : original_data::str_005D48B4, capacity);
@@ -344,6 +374,7 @@ std::int32_t MLString_KeyLookup(const char* key, char* output, std::uint32_t cap
 }
 
 const char* MLString_KeyLookupPtr(const char* key, std::int32_t log_missing) {
+    if (const auto* text = advanced_override(key)) return text;
     std::uint32_t crc;
     if (const auto* match = find_key(key, crc)) {
         return match->text;
@@ -355,6 +386,7 @@ const char* MLString_KeyLookupPtr(const char* key, std::int32_t log_missing) {
 }
 
 const char* MLString_KeyLookupPtrDef(const char* key, std::int32_t log_missing, const char* fallback) {
+    if (const auto* text = advanced_override(key)) return text;
     std::uint32_t crc;
     if (const auto* match = find_key(key, crc)) {
         return match->text;

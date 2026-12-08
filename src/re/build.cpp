@@ -1,4 +1,5 @@
 #include "build.h"
+#include "adv_gameplay.h"
 #include "dk_data.h"
 #include "ai.h"
 #include "ai_team.h"
@@ -1076,22 +1077,31 @@ void Build_ProcessHealingEtc(BUILDING* building) {
         return unit_at(level, add(building->tile_x, signed_bits(bay, 4)),
             add(building->tile_y, signed_bits(bay >> 4, 4)));
     };
+    // Advanced: in single player a unit that was simply parked on the bay
+    // leaves for the exit once it is whole, so the bay is free for the next.
+    const auto leave_when_whole = [&](UNIT* unit) {
+        if (!adv::PlayerTeam(unit->team) || unit->hp != unit->type->max_hp || unit->current_order.kind ||
+            !::dk::Units_NoOrders(unit)) return;
+        ::dk::Units_OrderMove(unit, building->exit.x, building->exit.y, ::dk::Units_AllocGroupId());
+    };
     auto* unit = find_unit(1);
     if (unit && Team_AgreedRelation(building->team, unit->team, 4)) {
         const auto flags = type->flags;
         if (flags & 0x80U) {
-            heal(unit, true);
+            if (heal(unit, true)) leave_when_whole(unit);
             return;
         }
         if ((flags & 8U) && !heal(unit, false)) return;
+        leave_when_whole(unit);
         if (rearm(unit, 0x10U)) return;
     }
     unit = find_unit(0);
     if (!unit || !Team_AgreedRelation(building->team, unit->team, 4)) return;
     rearm(unit, 0x20U);
     const auto flags = type->flags;
-    if (flags & 0x80U) heal(unit, true);
-    else if (flags & 8U) heal(unit, false);
+    if (flags & 0x80U) {
+        if (heal(unit, true)) leave_when_whole(unit);
+    } else if ((flags & 8U) && heal(unit, false)) leave_when_whole(unit);
 }
 
 void Build_DoRepairs(BUILDING* building) {

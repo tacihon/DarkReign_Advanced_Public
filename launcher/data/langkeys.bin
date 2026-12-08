@@ -1,0 +1,1578 @@
+AIP_BUILD_PERIMETERPerimeter
+AIP_PERIMETERPerimeter
+AITipEnd condition/FSM Menu
+ANetCTitleStaticTitleCollecting Server List
+ASvrCollectingListStaticTitleCollecting Server List
+ASvrNoServerNo server has been selected
+ASvrNoServerDescNo server has been selected
+ASvrNoServerStaticTitleWarning
+ActivNetCreateFailDescCould not create room
+ActivNetCreateFailStaticTitleError
+ActivNetGamePullDownJoinJoin Game
+ActivNetGamePullDownListPlayersList Players
+ActivNetPlayerPullDownIPIP
+ActivNetPlayerPullDownIgnoreIgnore
+ActivNetPlayerPullDownPingPing
+ActivNetPlayerPullDownUnIgnoreUnignore
+ActivNetRoomPullDownJoinJoin Room
+ActivNetRoomPullDownListPlayersList Players
+ActiveCouldNotCreateGameDescCould not create game on server
+ActiveCouldNotCreateGameStaticTitleWarning
+ActiveCouldNotJoinGameDescCould not join game
+ActiveCouldNotJoinGameStaticTitleWarning
+ActiveCouldNotJoinRoomDescCould not join room
+ActiveCouldNotJoinRoomStaticTitleWarning
+ActiveCouldNotLeaveDescCould not leave current room/game
+ActiveCouldNotLeaveStaticTitleWarning
+ActiveNetAskForUpdateDescYou need to download the update to play on ActivLink
+ActiveNetAskForUpdateStaticTitleUpdate Required
+ActiveNetBackButtonTitlePrevious Menu
+ActiveNetBailTitleStaticTitleReturning to lobby
+ActiveNetCGCancelButtonTitleCancel
+ActiveNetCGNameStaticTitleGame Name
+ActiveNetCGOKButtonTitleOK
+ActiveNetCGPWStaticTitlePassword
+ActiveNetCGRNameStaticTitleGame Name
+ActiveNetCGTitleStaticTitleCreate Game
+ActiveNetCGameTitleStaticTitleAttempting to Join Game
+ActiveNetCRCancelButtonTitleCancel
+ActiveNetCRNameStaticTitleRoom Name
+ActiveNetCROKButtonTitleOK
+ActiveNetCRPWStaticTitlePassword
+ActiveNetCRTitleStaticTitleCreate Room
+ActiveNetCRoomTitleStaticTitleAttempting to Join Room
+ActiveNetCTitleStaticTitleConnecting to Dark Reign Server
+ActiveNetGameCreateButtonTitleCreate Game
+ActiveNetGameJoinButtonTitleJoin Game
+ActiveNetGameJoinFailDescCould not get into Game
+ActiveNetGameJoinFailStaticTitleError
+ActiveNetGamesStaticTitleGames on Server
+ActiveNetJGCancelButtonTitleCancel
+ActiveNetJGOKButtonTitleOK
+ActiveNetJGPWStaticTitleEnter Password
+ActiveNetJGTitleStaticTitleJoin Game
+ActiveNetJRCancelButtonTitleCancel
+ActiveNetJROKButtonTitleOK
+ActiveNetJRPWStaticTitleEnter Password
+ActiveNetJRTitleStaticTitleJoin Room
+ActiveNetJoinFailDescCould not get into room
+ActiveNetJoinFailStaticTitleError
+ActiveNetJoinLobbyFailDescCould not get into lobby
+ActiveNetJoinLobbyFailTStaticTitleError
+ActiveNetLostConnectionDescLost connection to game server
+ActiveNetLostConnectionStaticTitleError
+ActiveNetLostSessionDescCurrent Room has been closed
+ActiveNetLostSessionStaticTitleError
+ActiveNetMainButtonTitleMain Menu
+ActiveNetMessagesInRoomMessage in %s
+ActiveNetMessagesStaticTitleMessages in Room
+ActiveNetMessagessInRoomMessages in %s on %s
+ActiveNetPlayersStaticTitlePlayers in Room
+ActiveNetPrivateMessage{To Send a Private Message Select a Player First}
+ActiveNetPubPrivButtonOffTitlePublic
+ActiveNetPubPrivButtonOnTitlePrivate
+ActiveNetRoomCreateButtonTitleCreate Room
+ActiveNetRoomJoinButtonTitleJoin Room
+ActiveNetRoomStaticTitleCurrent Room
+ActiveNetRoomsStaticTitleRooms on Server
+ActiveNetSelectGame[You must select a game to join]
+ActiveNetSelectRoom[You must select a room to join]
+ActiveNetServerButtonTitleChangeServer
+ActiveNetServerStaticTitleCurrent Server
+ActiveNetTitleStaticTitleInternet Connection
+ActiveNoLobbyDescCould not get into Lobby
+ActiveNoLobbyStaticTitleWarning
+ActiveNotInARoomDescNot currently in a room
+ActiveNotInARoomStaticTitleWarning
+ActivePasswordIncorrectDescPassword was incorrect
+ActivePasswordIncorrectStaticTitleWarning
+ActiveTimeOutJoiningDescTimed out waiting to join room/game
+ActiveTimeOutJoiningStaticTitleWarning
+ActiveTimedOutJoiningGameDescTimed out waiting to join game
+ActiveTimedOutJoiningGameStaticTitleWarning
+ActiveTimedOutJoiningRoomDescTimed out waiting to join room
+ActiveTimedOutJoiningRoomStaticTitleWarning
+AddBuildingTipAdd Building Menu
+AddObjectTipAdd Overlay Menu
+AddUnitTipAdd Unit Menu
+AdvancedGuardTowerHeavy Rail Platform
+Advanced_Guard_TowerNeutron Accelerator Cannon
+Advanced_Taelon_ExtractorTaelon
+Air_Defense_SiteAir Defense Site
+AllyTipSet allies with player
+AltDecTipPaint decreasing altitude
+AltIncTipPaint increasing altitude
+AltLevelTipPaint fixed altitude level
+AmperAmper
+Amper2Dr. Lahman
+Armoured_Assault_Vehicle_DecoyInvader Troop Transport Decoy
+AsvrBackButtonTitlePrevious Menu
+AsvrConnectButtonTitleConnect
+AsvrCurrentServerTitleStaticTitleCurrent Server
+AsvrMainButtonTitleMain Menu
+AsvrNameStaticTitleInternet Server
+AsvrPlayersStaticTitlePlayers
+AsvrRescanButtonTitleUpdate List
+AsvrStatusStaticTitleStatus
+AsvrTitleStaticTitleInternet Connection
+AutoRidgeButtonTitleAutoRidge
+AutoRidgeTipAuto ridge terrain
+AutoRimButtonTitleAutoRim
+AutoRimTipAuto rim terrain edges
+AvengerAvenger
+BE_ANIM_UPGRADE_TUpgrade
+BE_ATTACHED_TUnits
+BE_SIDE_ALLAll
+BE_SIDE_CIVCivilian
+BE_SIDE_FGFreedom Guard
+BE_SIDE_IMPImperium
+BE_SPY_NONENone
+BannerNoButtonTitleNo
+BannerNoTipDisagree
+BannerPopupTitleTactics Construction Kit
+BannerQueryStaticTitleDo you agree?
+BannerWarningOkButtonTitleOk
+BannerWarningPopupTitleTactics Construction Kit
+BannerYesButtonTitleYes
+BannerYesTipAgree
+BarricadeBarricade
+Base_MoverBase Mover
+BionBion
+BrushCircleTipSet brush to circle shape
+BrushDecTipDecrease brush size
+BrushDiamondTipSet brush to diamond shape
+BrushIncTipIncrease brush size
+BrushModeButtonOffTitleSolid
+BrushModeButtonOnTitleSpray
+BrushModeTipToggle brush painting mode
+BrushSquareTipSet brush to square shape
+BuildingCountStaticTitleBuildings:
+BuildingCountTipNo. of buildings on map
+BuildingScrollerTipSelect Building
+BuildingSelectAllButtonTitleSel All
+BuildingSelectAllTipSelect all buildings
+BuildingSelectPlrButtonTitleSel Plr
+BuildingSelectPlrTipSelect all player buildings
+CDCheckDifferentDescPlease insert the original CD
+CDCheckDifferentStaticTitleCD Check Failed
+CDCheckNoHandleDescIt is likely you are using a Windows CD player, Quit to Windows
+CDCheckNoHandleStaticTitleCould Not Check CD
+Camera_TowerCamera Tower
+ChatAlliancesOffTeams
+ChatAlliancesOnAlliances
+ChatAllowTogranOffNo Togran
+ChatAllowTogranOnAllow Togran Side
+ChatBackButtonTitlePrevious Menu
+ChatBriefingStaticTitleBriefing
+ChatCannotKickSelf[You Cannot Kick Yourself]
+ChatCheckingCDStaticTitleChecking CD Requirements
+ChatCreditsStaticTitleCredits
+ChatCurrentMapButtonTitleSelect Map
+ChatDisplayLocationsAllShow All
+ChatDisplayLocationsAlliesShow Allies
+ChatDisplayLocationsAvailableShow Available
+ChatDisplayLocationsOffDisplay Off
+ChatExpansionSideSide requires re-start with expansion CD
+ChatExpansionSideDescPlease re-start with expansion CD.
+ChatExpansionSideStaticTitleExpansion CD required!
+ChatFogStyleOffOffFog Off, Shroud Off
+ChatFogStyleOffOnFog Off, Shroud On
+ChatFogStyleOnOffFog On, Shroud Off
+ChatFogStyleOnOnFog On, Shroud On
+ChatGameName%s's Game
+ChatGameNameStaticTitleGAME NAME
+ChatGameTypeCampaignCampaign
+ChatGameTypeMissionMission
+ChatGameTypeNormalNormal
+ChatGameTypeNormalStaticTitleNormal
+ChatGameTypeStaticTitleGAME TYPE
+ChatGameTypeUnlimitedUnlimited
+ChatGeneratingCrcStaticTitleGenerating CRC to check consistency
+ChatGetMiniMapStaticTitleWaiting for minimap
+ChatGiveMoneyOffNo Giving
+ChatGiveMoneyOnGive Units/Money
+ChatHandicapsOffHandicaps OFF
+ChatHandicapsOnHandicaps ON
+ChatIllegalHandicapDescIllegal change in handicap detected
+ChatIllegalHandicapStaticTitleError
+ChatIllegalTogranDescIllegal change in allow togran detected
+ChatIllegalTogranStaticTitleError
+ChatKickButtonTitleKick Player
+ChatKickedOutDescYou have been kicked from the game
+ChatKickedOutStaticTitleKicked Out
+ChatLauchButtonTitleLAUNCH
+ChatLaunchCDError1Not enough players have CDs
+ChatLaunchCDError2IPX games required 1 CD per 4 players
+ChatLaunchCDError3%s has changed CDs
+ChatLaunchCDError4Require 1 Expansion CD per player
+ChatLaunchCDError5or 1 Original CD per 4 players
+ChatLaunchCDError6Player %s cannot be Xenite
+ChatLaunchCDError7Player %s cannot be Shadowhand
+ChatLaunchCRCErrorDifferences detected between files
+ChatLaunchCRCErrorCoolDon't worry, it's not your fault
+ChatLaunchCRCErrorExecExecutable, go to www.activision.com for updates
+ChatLaunchCRCErrorNamePlayer: %s
+ChatLaunchCRCErrorUmpUmIt looks like you are at fault
+ChatLaunchExpansionFailDescAddon Sides not avaible due to art requirements
+ChatLaunchExpansionFailStaticTitleError
+ChatLaunchGameCreatorWantsToGame Creator wants to Launch
+ChatLaunchHLBailThis game will suffer from high latency, still want to play ?
+ChatLaunchHLBailDescThis game will suffer from high latency, still want to play ?
+ChatLaunchHLBailStaticTitleWarning
+ChatLaunchHighLatencyHigh Network Latency Detected
+ChatLaunchInstantNoStartLocationDescSome start locations have not been selected
+ChatLaunchInstantNoStartLocationStaticTitleSelect Start Locations!
+ChatLaunchNoStartLocation%s has not selected a start location
+ChatLaunchNoStartLocationDesc%s has not selected a start location
+ChatLaunchNoStartLocationStaticTitleChatLaunchNoStartLocation
+ChatLaunchNoTeam%s has not selected a team
+ChatLaunchNoTeamDesc%s has not selected a team
+ChatLaunchNoTeamStaticTitleChatLaunchNoTeam
+ChatLaunchNotAllLaunchNot all players are ready to launch
+ChatLaunchNotAllMapSome players don't have the map
+ChatLaunchNotPossibleLaunch Not Possible
+ChatLaunchTooManyPlayersThis is a %d player map and there are %d players
+ChatLaunchTooManyPlayersDescThis is a %d plr map and there are %d plrs
+ChatLaunchTooManyPlayersStaticTitleChatLaunchTooManyPlayers
+ChatLockButtonTitleGame Open
+ChatLockDenyGame Open
+ChatLockEnableGame Closed
+ChatMainButtonTitleMain Menu
+ChatMapSizeHugeHuge
+ChatMapSizeLargeLarge
+ChatMapSizeMediumMedium
+ChatMapSizeRandomRandom
+ChatMapSizeSmallSmall
+ChatMapText%s %dx%d %dplr
+ChatMapsStaticTitleMAPS
+ChatMaxPlayersEightMaxPlayers : Eight
+ChatMaxPlayersFiveMaxPlayers : Five
+ChatMaxPlayersFourMaxPlayers : Four
+ChatMaxPlayersOneMaxPlayers : One
+ChatMaxPlayersSevenMaxPlayers : Seven
+ChatMaxPlayersSixMaxPlayers : Six
+ChatMaxPlayersThreeMaxPlayers : Three
+ChatMaxPlayersTwoMaxPlayers : Two
+ChatMessageAllyDestination[ALLY] %s
+ChatMessageDestinationAddRuleAdd Rule
+ChatMessageDestinationAlliesAllies
+ChatMessageDestinationEnemyEnemy
+ChatMessageDestinationNeutralNeutral
+ChatMessageDestinationPrivatePrivate
+ChatMessageDestinationPublicPublic
+ChatMessageEnemyDestination[ENEMY] %s
+ChatMessageNeutralDestination[NEUTRAL] %s
+ChatMessageNoAllyDestination[You have no Allies]
+ChatMessageNoEnemyDestination[You have no Enemies]
+ChatMessageNoNeutralDestination[You are Neutral to no one]
+ChatMessagesStaticTitleMessages
+ChatMiniMapViewerButtonTitleShow Minimap
+ChatNoMapUnknown MAP
+ChatNoMapIANone Selected
+ChatNoPlayerSelected[No Human Player Selected]
+ChatNoTileSetWarning: No tileset information found in map
+ChatNumberPlayersEightEight Players
+ChatNumberPlayersFiveFive Players
+ChatNumberPlayersFourFour Players
+ChatNumberPlayersRandomRandom
+ChatNumberPlayersSevenSeven Players
+ChatNumberPlayersSixSix Players
+ChatNumberPlayersThreeThree Players
+ChatNumberPlayersTwoTwo Players
+ChatOptionsStaticTitleOPTIONS
+ChatOverwriteRequetDescThe scenario %s already exists, overwrite ?
+ChatOverwriteRequetStaticTitleOverwrite Request
+ChatPlacementFixedFixed Placement
+ChatPlacementRandomRandom Placement
+ChatPlayerSideDefaultDefault
+ChatPlayerSideFreedomGuardFreedom Guard
+ChatPlayerSideImperiumImperium
+ChatPlayerSideShadowhandShadowhand
+ChatPlayerSideTogranTogran
+ChatPlayerSideXeniteXenite
+ChatPlayerTeamATeam A
+ChatPlayerTeamBTeam B
+ChatPlayerTeamCTeam C
+ChatPlayerTeamDTeam D
+ChatPlayerTeamETeam E
+ChatPlayerTeamFTeam F
+ChatPlayerTeamGTeam G
+ChatPlayerTeamHTeam H
+ChatPlayerTeamNoneNo Team
+ChatPlayerTypeAvailableAvailable
+ChatPlayerTypeClosedClosed
+ChatPlayerTypeComputer1Computer (Easy)
+ChatPlayerTypeComputer2Computer (Medium)
+ChatPlayerTypeComputer3Computer (Hard)
+ChatPlayerTypeHumanHuman
+ChatQuitButtonTitleQuit
+ChatRandomLocationsButtonTitleRandom Placement
+ChatRandomMapButtonTitleRandom Map
+ChatRandomMapErrorDescNo maps match that criteria
+ChatRandomMapErrorStaticTitleError
+ChatRandomMapPlayersStaticTitleNunber of Players
+ChatRandomMapSizeStaticTitleMap Size
+ChatRandomMapTaelonStaticTitleTaelon Mine Density
+ChatRandomMapTextRANDOM %dx%d %dplr
+ChatRandomMapTextNoMapRANDOM [Unknown]
+ChatRandomMapTitleStaticTitleRANDOM MAP
+ChatRandomMapTypeStaticTitleMap Type
+ChatRandomMapWaterStaticTitleWater Well Density
+ChatRulesStaticTitleRules
+ChatSelectAIOnlyThis start location is set to AI only
+ChatSelectMapAvailmapsStaticTitleAvailable Maps
+ChatSelectMapCancelButtonTitleCANCEL
+ChatSelectMapMapSizeStaticTitleMap Size
+ChatSelectMapMapTypeStaticTitleMap Type
+ChatSelectMapNumPlayersStaticTitleNumber of Players
+ChatSelectMapOkButtonTitleSELECT MAP
+ChatSendMiniMapStaticTitleSending Minimap ... 
+ChatStartingUnitsDefaultDefault Units
+ChatStartingUnitsStaticTitleSTARTING UNITS
+ChatStartingUnitsThreeRigsThree Rigs
+ChatStaticAllianceStaticTitleAlliances
+ChatStaticHandicapStaticTitleHandicap
+ChatStaticPlayerStaticTitlePlayer
+ChatStaticSideStaticTitleSide
+ChatStaticTitleIAStaticTitleInstant Action Setup
+ChatStaticTitleStaticTitleMulti-Player Setup
+ChatTaelonMinesModerateModerate
+ChatTaelonMinesPlentifulPlentiful
+ChatTaelonMinesRandomRandom
+ChatTaelonMinesSparseSparse
+ChatTechLevel40TechLevel 1
+ChatTechLevel50TechLevel 2
+ChatTechLevel60TechLevel 3
+ChatTechLevel70TechLevel 4
+ChatTechLevel80TechLevel 5
+ChatTechLevel90TechLevel 6
+ChatTechLevelDefaultTechLevel Default
+ChatTechLevelDesc401st Level Units Only
+ChatTechLevelDesc502nd Level Units, No Large Towers
+ChatTechLevelDesc60All 1st and 2nd Level Units
+ChatTechLevelDesc703rd Level Units, No Super Weapons
+ChatTechLevelDesc803rd Level Units, No Shockwave or Rift
+ChatTechLevelDesc90All Units and Super Weapons Allowed
+ChatTechLevelDescDefaultScenario Default Tech Level
+ChatTileSetYou don't have the tileset for this map
+ChatViewResourcesOffHide Allied Resources
+ChatViewResourcesOnView Allied Resources
+ChatWarningGameCreatorQuitDescGame Creator has Quit
+ChatWarningGameCreatorQuitStaticTitleWarning
+ChatWaterWellsModerateModerate
+ChatWaterWellsPlentifulPlentiful
+ChatWaterWellsRandomRandom
+ChatWaterWellsSparseSparse
+ChatWholeMapButtonTitleSend Map
+ChatXferAbortButtonTitleAbort
+ChatXferHasMapHas Map
+ChatXferNeedsMapNeeds Map
+ChatXferPlayerStaticTitlePlayer
+ChatXferPlayersStaticTitlePlayers
+ChatXferProgressStaticTitleTransfer Progress
+ChatXferReceivingReceiving
+ChatXferRequestingRequesting Transfer
+ChatXferSendingSending
+ChatXferStatusStaticTitleStatus
+ChatXferUnknownUnknown
+Civ_Public_ShelterCivilian Public Shelter
+Civ_SubTransitCivilian Sub Transit Station
+Civ_Transit_CentreCivilian Transit Center
+Civ_Transit_Centre2EMP Research Facility
+CivilianCivilian
+Civilian2Mental Patient
+Civilian_BridgeHorizontal Bridge
+Civilian_Civic_CenterCivic Center
+Civilian_CommercialCivilian Commercial
+Civilian_ConvoyConvoy
+Civilian_EntertainmentCivilian Entertainment
+Civilian_Evapro_HydrofarmEvapro Hydrofarm
+Civilian_FactoryCivilian Factory
+Civilian_FarmhouseFarmhouse
+Civilian_Grain_FarmCivilian Grain Farm
+Civilian_Hydro_FarmCivilian Hydro Farm
+Civilian_IndustrialCivilian Industrial
+Civilian_Offworld_Transport_PlatformTransport Platform
+Civilian_Power_RelayCivilian Power Relay
+Civilian_Public_ShelterPublic Shelter
+Civilian_Remote_Power_StationCivilian Remote Power Station
+Civilian_ResidentialCivilian Residential
+Civilian_RuralCivilian Rural Building
+Civilian_SpyCivilian Spy
+Civilian_Spy2Village Elder
+Civilian_Subtransit_StationCivilian Subtransit Station
+Civilian_TransformerTransformer
+Civilian_Transit_CenterTransit Center
+Civilian_Vertical_BridgeVertical Bridge
+Colonel_MartelColonel Martel
+Colonel_Martel2Village Elder
+CommsTipCommunications Menu
+Construction_RigConstruction Rig
+Convoy_Leaving_BaseThe convoy is leaving the enemy base.
+CopyButtonTitleDup
+CopyTipDuplicate selected objects
+CreateButtonTitleCreate
+CreateTipCreate a new scenario
+CrystalCountStaticTitleTaelon:
+CrystalCountTipTotal resources on map
+CycloneCyclone
+DAFT_THANKSProps go out to Daft Punk for such a classic example (Da Funk)
+Decendent1Great Hall
+Decendent2Smoke Lodge
+Decendent3Large Hut
+Decendent4Small Hut
+Decendent5Hall of Ancestors
+Decoy_Advanced_Assembly_PlantDecoy Advanced Assembly Plant
+Decoy_Advanced_Phasing_FacilityDecoy Advanced Phasing Facility
+Decoy_Assembly_PlantDecoy Assembly Plant
+Decoy_Field_HospitalDecoy Field Hospital
+Decoy_Headquarters_1Decoy Headquarters 1
+Decoy_Headquarters_2Decoy Headquarters 2
+Decoy_Headquarters_3Decoy Headquarters 3
+Decoy_Phasing_FacilityDecoy Phasing Facility
+Decoy_Rearming_DeckDecoy Rearming Deck
+Decoy_Repair_StationDecoy Repair Station
+Decoy_Taelon_Power_GeneratorDecoy Taelon Power Generator
+Decoy_Training_FacilityDecoy Training Facility
+Decoy_Training_Facility_2Decoy Advanced Training Facility
+DeleteButtonTitleDel
+DeleteTipDelete selected objects
+Desiccator_TransportDesiccator Transport
+Desiccator_Transport2Technical Team Transport
+DrawAltitudeButtonTitle2Altitude
+DrawAltitudeTipPaint altitude to map
+DrawTerrainButtonTitle2Terrain
+DrawTerrainTipPaint terrain texture to map
+EE_TAELON_TTaelon Replenish Rate
+EE_WATER_TWater Replenish Rate
+EMPEMP Device
+ENJOY_LEVELEnjoy the Level you're on
+EXP_CDCheckDescYou can only join IPX games without a CD!
+EXP_CDCheckStaticTitleCD Required!
+EXP_ERR_EXPANSIONExpansion objects ignored by non expansion player.
+EXP_ERR_UNRECOGNISEDUnrecognised objects ignored by expansion player.
+EXP_ERR_UNRECOREXPExpansion / unrecognised objects ignored by non expansion player.
+EditHex012345789ABCDEF
+EditLowerabcdefghijklmnopqrstuvwxyz
+EditUpperABCDEFGHIJKLMNOPQRSTUVWXYZ
+EndCondDescTipDescription of end condition
+EndCondNameTipEnd condition for this team
+EndCondNoneNo End Condition for this player. (Using default)
+EndCondSelectButtonTitleSelect
+EndCondSelectCancelButtonTitleCancel
+EndCondSelectFileListTipEnd condition files
+EndCondSelectOkButtonTitleOk
+EndCondSelectPopupTitleSelect End Condition
+EndCondSelectTipSelect end condition for player
+EndCondStaticTitleEnd Condition:
+EndCondTipEnd Conditions Menu
+EnemyTipSet enemies with player
+ErrCreatingDirDescDirectory %s cannot be created.
+ErrCreatingDirOkButtonTitleOk
+ErrCreatingDirPopupTitleError Creating Directory
+ErrCurrDeleteDescCurrent scenario cannot be deleted!
+ErrCurrDeleteOkButtonTitleOk
+ErrCurrDeletePopupTitleError Deleting Scenario
+ErrFixedCreateDescFixed scenarios cannot be created!
+ErrFixedCreateOkButtonTitleOk
+ErrFixedCreatePopupTitleError Creating Scenario
+ErrFixedDeleteDescFixed scenarios cannot be deleted!
+ErrFixedDeleteOkButtonTitleOk
+ErrFixedDeletePopupTitleError Deleting Scenario
+ErrFixedSaveDescFixed scenarios cannot be modified!
+ErrFixedSaveOkButtonTitleOk
+ErrFixedSavePopupTitleError Saving Scenario
+ErrRemovingDirDescExisting scenario cannot be removed!
+ErrRemovingDirOkButtonTitleOk
+ErrRemovingDirPopupTitleError Removing Scenario
+ErrSavingAccessDescAccess denied!
+ErrSavingAccessOkButtonTitleOk
+ErrSavingAccessPopupTitleError Saving Scenario
+ErrSavingAsDescScenario %s cannot be created.
+ErrSavingAsOkButtonTitleOk
+ErrSavingAsPopupTitleError Saving Scenario
+ErrScenarioExistsDescScenario %s already exists.
+ErrScenarioExistsOkButtonTitleOk
+ErrScenarioExistsPopupTitleError Saving Scenario
+ErrScenarioLoadingDescCannot load scenario %s.
+ErrScenarioLoadingOkButtonTitleOk
+ErrScenarioLoadingPopupTitleError Loading Scenario
+ExterminatorExterminator
+FGPowerSpikerPower Striker
+FG_Advanced_Assembly_PlantAdvanced Assembly Plant
+FG_Advanced_Phasing_FacilityAdvanced Phasing Facility
+FG_Advanced_Training_FacilityAdvanced Training Facility
+FG_Advanced_Training_Facility_DecoyDecoy Advanced Training Facility
+FG_Anti_Air_SiteAir Defense Site
+FG_Assembly_PlantAssembly Plant
+FG_ContaminatorWater Contaminator
+FG_Headquarters_1Headquarters 1
+FG_Headquarters_1_DecoyDecoy Headquarters 1
+FG_Headquarters_2Headquarters 2
+FG_Headquarters_2_DecoyDecoy Headquarters 2
+FG_Headquarters_3Headquarters 3
+FG_Headquarters_3_DecoyDecoy Headquarters 3
+FG_Heavy_Laser_PlatformHeavy Rail Platform
+FG_Laser_TurretLaser Turret
+FG_Lycean_Treaty_HallLycean Treaty Hall
+FG_Orbital_Defense_MatrixOrbital Defense Matrix
+FG_Phasing_FacilityPhasing Facility
+FG_Training_FacilityTraining Facility
+FG_Treaty_HallLycean Treaty Hall
+FG_Water_ContaminatedWater Contaminated
+FOUND_SECRETYou found a secret area!
+FSMDescTipDescription of AI FSM
+FSMNameTipCurrent AI FSM filename
+FSMNoneNo FSM for this player. (Using default)
+FSMSelectButtonTitleSelect
+FSMSelectCancelButtonTitleCancel
+FSMSelectFileListTipFSM files
+FSMSelectOkButtonTitleOk
+FSMSelectPopupTitleSelect FSM
+FSMSelectTipSelect AI FSM for player
+FSMStaticTitleAi FSM
+Field_HospitalField Hospital
+Field_Hospital_DecoyDecoy Field Hospital
+Field_MedicField Medic
+FileDeleteButtonTitleDelete
+FileDeleteTipDelete selected scenario
+FileTipFile Menu
+Flak_JackFlak Jack
+FreighterFreighter
+FuryFury
+GEN_BUILDINGSBuildings
+GEN_CANCELCancel
+GEN_DEFAULTDefault
+GEN_DELETEDelete
+GEN_EXITExit
+GEN_LOADLoad
+GEN_SAVESave
+GEN_UNITSUnits
+GEN_UNLIMITEDUnlimited
+GantGant
+GeminiGemini Tank
+GrayGrendelThe White Grendel
+GrendelGrendel
+GrendelRiderGrendel Rider
+GrendelRider2Lynx Carriden
+GuardTowerLaser Turret
+Guard_TowerPlasma Turret
+GuardianGuardian
+HadesHades Bomber
+Hellstorm_ArtilleryHellstorm Artillery
+Horizontal_BridgeHorizontal Bridge
+Hostage_TakerHostage Taker
+Hover_FreighterHover Freighter
+IGI_BUDECODecoy
+IGI_BUUPGRUpgrade
+IGI_CFBUTNNO
+IGI_CFBUTYYES
+IGI_COALLIAllies
+IGI_COALLPAll
+IGI_COCASHCredits
+IGI_COENEMEnemies
+IGI_CONEUTNeutral
+IGI_CONONENone
+IGI_COUNITUnits
+IGI_EVNT_AREUSUREAre You Sure?
+IGI_EVNT_DISKFULLDisk Full!
+IGI_GIVEMONEYGive %dc to %s
+IGI_GIVEUNITGive %s %d unit
+IGI_GIVEUNITSGive %s %d units
+IGI_KIDOITDrop
+IGI_MEDELEDelete
+IGI_MEEXITExit To System
+IGI_MELOADLoad
+IGI_MEOBJERestate Objective
+IGI_MEPOPULoad/Save Game
+IGI_MERELIRelinquish Control
+IGI_MESAVESave
+IGI_MESTARStart Again
+IGI_MESURRAbort
+IGI_OKBUTTContinue
+IGI_ORORD1Scout
+IGI_ORORD2Harass
+IGI_ORORD3Search & Destroy
+IGI_ORPRE1Guard
+IGI_ORPRE2Pursue
+IGI_ORPRE3Default
+IGI_ORSETDSet Default
+IGI_SIDOITOK
+IGI_SPEXITSet Exit Point
+IGI_SPFORMFormation Move
+IGI_SPMORPMorph
+IGI_SPPACKPackup/UnPack
+IGI_SPPHASPhase
+IGI_SPREVEUnmorph
+IGI_SPSELFSelf Destruct
+IGI_SPUNPHUnphase
+IGI_SPWATESell Water
+IGI_TRDELAClear All
+IGI_TRDELODelete
+IGI_TRDESEDe-Select
+IGI_TREXECGo
+IGI_TRGLOBSave Path
+IGI_TRMOVEAdd Waypoints
+Imp_Advanced_Assembly_PlantAdvanced Assembly Plant
+Imp_Advanced_Training_FacilityAdvanced Training Facility
+Imp_Anti_Air_SiteAir Defense Site
+Imp_Assembly_PlantAssembly Plant
+Imp_Desicator_ResearchDesiccator Research Facility
+Imp_Dessicator_Research_FacilityDesiccator Research Facility
+Imp_Genetic_Research_FacilityGenetic Research Facility
+Imp_Genetic_Research_Facility2Mind Control Research Center
+Imp_Headquarters_1Headquarters 1
+Imp_Headquarters_2Headquarters 2
+Imp_Headquarters_3Headquarters 3
+Imp_Hover_ResearchHover Research Facility
+Imp_Hover_Research_FacilityHover Research Facility
+Imp_Neutron_AcceleratorNeutron Accelerator
+Imp_Perimeter_FencePerimeter Fence
+Imp_Plasma_TurretPlasma Turret
+Imp_PrisonPrison
+Imp_Temporal_GateTemporal Gate
+Imp_Temporal_Rift_CreatorRift Creator
+Imp_Training_FacilityTraining Facility
+Imp_Water_ContaminatedWater Contaminated
+Imp_Water_ContaminatorWater Contaminator
+Imp_Water_Extraction_CompoundWater Extraction Compound
+Imp_Water_ResearchWater Extraction Compound
+IncPlrButtonTitleInc Plr
+IncPlrTipIncr. player of sel. objects
+InetAcceptButtonTitleAccept
+InetAddPlayerButtonTitleAdd Player
+InetAddressDefault[Internet address]
+InetAddressDefault[internet address]
+InetBackButtonTitlePrevious Menu
+InetCancelButtonTitleCancel
+InetCreateButtonTitleCreate Game
+InetDeletePlayerButtonTitleDelete Player
+InetEdIpStaticTitlePlayer's Internet IP
+InetEdNameStaticTitlePlayer's Name
+InetEditPlayerButtonTitleEdit Player
+InetGameStatusClosedClosed
+InetGameStatusInvalidAddress is invalid ..
+InetGameStatusNoResponseNo Response ...
+InetGameStatusOpenOpen
+InetGameStatusPlayers%s %d Player Game ...
+InetGameStatusWaitingWaiting for a response ..
+InetIpStaticTitleIP Address
+InetJoinButtonTitleJoin Game
+InetLatencyStaticTitleLatency
+InetLossStaticTitleLoss
+InetMainButtonTitleMain Menu
+InetNameDefault[name]
+InetNameStaticTitlePlayers
+InetStatusStaticTitleConnection Status
+InetSubTitleStaticTitleModify Player's IP Address List
+InetTitleStaticTitleManual IP
+InfiltratorInfiltrator
+Infiltrator_MessageTIP: To learn how to use the Infiltrator check RESTATE OBJECTIVES in your MENU.
+Invader_Troop_TransportInvader Troop Transport
+IpxBackButtonTitlePrevious Menu
+IpxCreateButtonTitleCreate Game
+IpxGameListPlayers%d Player(s)
+IpxGameListStatusNoResponseNo Response ...
+IpxGameListStatusRunningIn Progress ...
+IpxGameListStatusWaitWaiting for Players ...
+IpxJoinButtonTitleJoin Game
+IpxMainButtonTitleMain Menu
+IpxOwnerStaticTitleGames found on Network
+IpxPlayersStaticTitlePlayers in Game
+IpxTitleStaticTitleLocal Area Network (IPX)
+Jeb_RadecJeb Radec
+KarochKaroch
+Karoch2Village Elder
+Large_Horizontal_BridgeLarge Horizontal Bridge
+Large_Vertical_BridgeLarge Vertical Bridge
+Large_Wall_1Perimeter
+Large_Wall_2Perimeter
+LaunchButtonTitleLaunch
+LaunchTipLaunch scenario
+LoadButtonTitleLoad
+LoadTipLoad selected scenario
+MADMobile Air Defense
+MAD_DecoyMobile Air Defense Decoy
+MLS_DEATH_SOUNDDeath Sound
+MLS_DISP_ADVANCEDAdvanced
+MLS_DISP_BASICBasic
+MLS_DISP_BEHAVIOURSBehaviors
+MLS_DISP_BUILDINGSBuildings
+MLS_DISP_CHARGECharging
+MLS_DISP_COMPUTERComputer
+MLS_DISP_CONSTUnder Construction
+MLS_DISP_CREDITCredit Display
+MLS_DISP_CURRPATHCurrent Path
+MLS_DISP_DAMAGEDamage
+MLS_DISP_DEMODemolishing
+MLS_DISP_DISABLEDisabled
+MLS_DISP_DROPNODEDrop these players?
+MLS_DISP_FILESFiles
+MLS_DISP_FIREAttack Without Moving
+MLS_DISP_GOSINGLEGo to single player ?
+MLS_DISP_INDEPIndependence
+MLS_DISP_MOVEAttack
+MLS_DISP_NETOUTNetwork Timeout
+MLS_DISP_NOBRIEFNo Briefing for this mission
+MLS_DISP_NOUPNo Upgrade Available
+MLS_DISP_N_QUEUED%d Queued
+MLS_DISP_OPTIONSOptions
+MLS_DISP_ORDERSOrders
+MLS_DISP_ORWAIT(the alternative is to wait it out)
+MLS_DISP_PACKPacking Up
+MLS_DISP_PATHDIRPath Direction
+MLS_DISP_PAUSEDPAUSED
+MLS_DISP_PLAYERSPlayers
+MLS_DISP_POWERPower On/Off Building
+MLS_DISP_PURSUITPursuit Range
+MLS_DISP_PWRDNPowering Down
+MLS_DISP_PWROFFPower Off
+MLS_DISP_PWRUPPowering Up
+MLS_DISP_REPAIRRepair Building
+MLS_DISP_SAVEDPATHSSaved Paths
+MLS_DISP_SELLSell/Cancel Building
+MLS_DISP_SELUPSelect a building to upgrade
+MLS_DISP_STOPStop Selected Units
+MLS_DISP_TOLERANCETolerance
+MLS_DISP_UNITSUnits
+MLS_DISP_UNPACKUnpacking
+MLS_DISP_UPGRADEUpgrading
+MLS_DISP_UPGRADE_NUpgrade %dc
+MLS_DISP_WATERSALEForced sale cost of %d credits
+MLS_EVNT_MFAILUREMission Failed
+MLS_EVNT_MSUCCESSMission Successful
+MLS_EVNT_NEWTRAILTrail %d
+MLS_EVNT_NOTRAILNone Selected
+MLS_EVNT_OUTOFSYNC1Error between games - check versions
+MLS_EVNT_OUTOFSYNC2Error between games - check versions
+MLS_IGI_SAVE_OUTDATESaved game is out of date.
+MLS_IGI_SAVE_OVERWRITEOverwrite existing file?
+MLS_ORDER_NOTNot
+MLS_ORD_NOWNow
+MMIpxInProgressDescGame in progress
+MMIpxInProgressStaticTitleError
+MMIpxNoJoinDescCould not join game
+MMIpxNoJoinStaticTitleError
+MSG_2NDBRIEFHe may have seen the where the spy craft went down.
+MSG_3RDBRIEFWe are attempting to contact the Dr....
+MSG_4THBRIEFThe Doctor has lost his mind.  Proceed to the research center and investigate.
+MSG_AIRSTRIKESensors detect a squadron of Cyclones approaching your position fast.
+MSG_ALLIANCECHANGEDAlliance has changed
+MSG_ALLIEDFORCESThe Descendants have decided to ally with us.  They are sending warriors to help.
+MSG_ALLYATTACKYou are under attack from an ally
+MSG_ALLYDEFEATEDAlly defeated
+MSG_ALLYREQUEST%s has requested an alliance
+MSG_ALLYUNDERATTACKAlly under attack
+MSG_ATTACKEDYou are under attack
+MSG_ATTACKNOPLANESCommander- Solar storms have caused our radio transmitter to malfunction.
+MSG_BIOCOM2Level 1 Biocom completed, territory is ready to be claimed
+MSG_BIOCOMUPLevel 1 Biocom under construction
+MSG_BRIEFINGDr. Lahman's Mind Control Research Center is east of here.
+MSG_BUILDCANCBuilding cancelled
+MSG_BUILDDESTROYEDBuilding destroyed
+MSG_BUILDINGSABOTAGEDBuilding sabotaged!
+MSG_CANTBUILDTHEREYou can't build at that location
+MSG_CHANGEINMULTIPLAYERChange in multiplayer game participants
+MSG_CHANGESPEED%s changed the game speed
+MSG_CONTROLDescendant forces have been given over to our control
+MSG_CRAPLevel 2 Biocom under construction, territory about to be claimed
+MSG_DEADDOCSYou find a map indicating the craft went down in a rocky area northeast of here.
+MSG_DESICATORFLEEThe Imperium is attempting to evacuate the Desiccator.
+MSG_DESICATORFLEETWODestroy the Desiccator transport.
+MSG_DESTROY_FORCESDestroy all Imperium and Freedom Guard forces.
+MSG_DETECTORLynx:  We've been detected by perimeter security...Get ready.
+MSG_ELDERSCIRCLELynx:  The Village of the Nine Moons is to the north.
+MSG_ELDERSMESSAGEThe Deceivers have occupied The Village of the Nine Moons!
+MSG_ENDCONDCOMPSTATETeam %d has completed state %d criteria
+MSG_ENDCONDNOWSTATENow on state %d
+MSG_ENTERENDCONDSTATEEntering state - message file: %s
+MSG_EXTRACTIONHead northeast on the road to the extraction point!
+MSG_FACBUILDConstructing facility
+MSG_FACCOMPLETEFacility completed
+MSG_FINALMATRIXWell done.  Now secure the final Osiris Matrix building for Colonel Bovarr's arrival.
+MSG_FIRST2First we must meet with the Council of Elders.  They are waiting west of here.
+MSG_FLAGMAP%s has placed a flag on the map
+MSG_FLEEINGANDROIDAn android is attempting to escape!
+MSG_GAVECREDITSYou gave %d credits to %s
+MSG_GODTo Ensure Peace, You Must Prepare For War.
+MSG_GOFORBROKEData retrieval has been completed.  Get the tech team to the extraction point now!
+MSG_GRAYGRENDELIntruders have entered the sanctuary of the White Grendel!
+MSG_GROUPMADETactical group created
+MSG_HADESBOMBSCommander- We have reestablished contact with Hades Strikeforce.
+MSG_HALFTIMELEFTThey're transmitting our location. Not much time left!
+MSG_HEALEDUnit healed
+MSG_HEALINGHealing unit
+MSG_IGILOADINGGAMELoading game [%s]
+MSG_IGISAVINGGAMESaving game [%s]
+MSG_KEEPFIGHTINGCommander- The technicians need a few more minutes. We must hold!
+MSG_LEAVEENDCONDSTATELeaving state - message file: %s
+MSG_LITTLETIMELEFTWe've been detected! Satalite Arrays are powering up.
+MSG_LOOKOUTOsiris has Malfunctioned...........
+MSG_LOWPOWERLow power
+MSG_LYNXLynx: There are wild Xenites west of here.  We can use them to retake the village.
+MSG_MARTELWell done. Now take these reinforcements and reestablish your base.
+MSG_MARTELTWOOnce you've gathered enough forces, crush the Freedom Guard invaders.
+MSG_MINDCONTROLYour troops are being brainwashed!
+MSG_MISSIONFAILEDMission failed
+MSG_MISSIONSUCCESSMission successful
+MSG_MUTJeb Radec is dead.  Enemy forces have mutinied and joined your cause.
+MSG_NEEDSINGLEUNITYou must select a single unit
+MSG_NEEDUNITYou must select at least one unit
+MSG_NEWENEMYNew enemy
+MSG_NEWFACILAVAILNew facilities available
+MSG_NEWUNITSAVAILNew units available
+MSG_NOCREDITInsufficient credits
+MSG_NODESICATORWhere is the Desiccator? You will get no help until you bring it to me.
+MSG_NOPATHAVAILNo path available for transfer
+MSG_NOUNITSELECTNo units were found on path
+MSG_OBJECTFAILObjective failed
+MSG_OBJECTSUCCESSObjective successful
+MSG_ORDGIVENCREDITSYou were given %d credits by %s
+MSG_PAUSED%s paused the game
+MSG_PHASEOFFLINEPhasing Facility offline
+MSG_PHASEONLINEPhasing Facility online
+MSG_PHASEVEHICLEAVAILPhase Transport available
+MSG_PLANSBACKHQTechnology acquired
+MSG_POWERCRITICALPower level critical
+MSG_PRIMSELPrimary facility selected
+MSG_PRISONERSYou have liberated P.O.W's from a Shadowhand prison camp.
+MSG_PROTECT_MATRIXProtect the Freedom Guard Orbital Defense Matrix.
+MSG_RECONMSGYou have downloaded aerial photos from the spy craft's computer.
+MSG_REPAIRINGRepairing unit
+MSG_RIFTCHARGEDRift Creator charged
+MSG_SAVEDONEMission saved
+MSG_SAVEINVALIDSaved game is invalid
+MSG_SAVEOUTOFDATESaved game is out of date
+MSG_SECONDThey tell you that the defense generators (blue) are hidden far to the southeast.
+MSG_SECONDHALFIf you do not surrender to them our village will be destroyed.
+MSG_SELECTGLOBALYou must select a global path
+MSG_SINGLEPLAYERMODEConsole is now in single player mode
+MSG_SPYSTOLEPLANSInfiltrator Stole Plans
+MSG_SQUAD0SELECTEDSquad 0 selected
+MSG_SQUAD1SELECTEDSquad 1 selected
+MSG_SQUAD2SELECTEDSquad 2 selected
+MSG_SQUAD3SELECTEDSquad 3 selected
+MSG_SQUAD4SELECTEDSquad 4 selected
+MSG_SQUAD5SELECTEDSquad 5 selected
+MSG_SQUAD6SELECTEDSquad 6 selected
+MSG_SQUAD7SELECTEDSquad 7 selected
+MSG_SQUAD8SELECTEDSquad 8 selected
+MSG_SQUAD9SELECTEDSquad 9 selected
+MSG_SURROUNDEDCommander- The data retrieval will take longer than expected.  Dig in.
+MSG_TEMPGATEREADYTemporal Gate ready
+MSG_TEMPORALINSTABILITYTemporal rift detected
+MSG_TO_WORKSHOPProceed to Togra's Laboratory.
+MSG_UACTSPYCOMPSpy compromised: team %d, %s
+MSG_UACTSPYINFILSpy infiltrated %s
+MSG_UNDERATTACKBase under attack
+MSG_UNITBUILDUnit generation in progress
+MSG_UNITCAPTUREDUnit captured
+MSG_UNITCOMPLETEUnit completed
+MSG_UNITDESTROYEDUnit destroyed
+MSG_UNITHEALEDUnit healed
+MSG_UNITLIBERATEDUnit liberated
+MSG_UNITRECEIVEDUnit received
+MSG_UNITREPAIREDUnit Repaired
+MSG_UNITSELECTAll units on path selected
+MSG_UNITTRANSFERUnit transferred
+MSG_UNPAUSED%s unpaused the game
+MSG_UPGRADEAVAILUpgrade available
+MSG_UPGRADECOMPLETEUpgrade completed
+MSG_VEHICLECOMPVehicle completed
+MSG_VILLAGEShadowhand forces are Destroying the village!
+MSG_WARPARTYThe White Grendel has been returned to the Hall of Ancestors.
+MSG_WARPARTY2The army of the Blind Shaman has joined the battle!
+MSG_WARRIORSThese warriors are hiding from the Shadowhand. They are waiting for orders.
+MSG_WATERLAUNCHYou received %d credits
+MainActiveNetButtonTitleINTERNET
+MainButtonTitleMAIN MENU
+MainIPXButtonTitleLocal Area Network [IPX]
+MainInternetButtonTitleMANUAL IP
+MainModemBailDescStaticTitleWaiting for game to be created
+MainModemBailTitleStaticTitleWaiting
+MainModemButtonTitleDial-Up MODEM
+MainModemDisconnectedDescMODEM connection has been terminated
+MainModemDisconnectedStaticTitleMODEM offline
+MainModemHangupDescMODEM is still online, play again ?
+MainModemHangupStaticTitleMODEM online
+MainNameNoGoodDescName must contain at least 3 characters
+MainNameNoGoodLeadingSpaceDescName cannot contain leading spaces
+MainNameNoGoodLeadingSpaceStaticTitleError
+MainNameNoGoodStaticTitleError
+MainNameNoGoodTrailingSpacesDescName cannot contain trailing spaces
+MainNameNoGoodTrailingSpacesStaticTitleError
+MainNoActiveNetServer not available.  Connect to another server.
+MainNoActiveNetDescDark Reign Server is not available
+MainNoActiveNetStaticTitleError
+MainNoIPXIPX Topology is not available
+MainNoIPXDescIPX Topology is not available
+MainNoIPXStaticTitleError
+MainNoInternetCannot connect to the Internet.
+MainNoInternetDescInternet Topology is not available
+MainNoInternetStaticTitleError
+MainNoModemModem Topology is not available
+MainNoModemDescModem Topology is not available
+MainNoModemStaticTitleError
+MainNoSerialSerial Topology is not available
+MainNoSerialDescSerial Topology is not available
+MainNoSerialStaticTitleError
+MainPlayerNameStaticStaticTitlePlayer Name:
+MainSerialButtonTitleSERIAL/NULL MODEM
+MainTitleStaticTitleMulti-Player Connection
+MainUpdateFailedDescCould not check for updates
+MainUpdateFailedStaticTitleError
+MainUpdateInvalidDescInvalid version number detected!
+MainUpdateInvalidStaticTitleError
+MainUpdateNoWayDescYou cannot play on the net until you get the patch
+MainUpdateNoWayStaticTitleWarning
+MainUpdaterOldVerDescYou need the latest version to play on the Internet
+MainUpdaterOldVerDescYou need the latest version to play on the internet
+MainUpdaterOldVerStaticTitleIncorrect version
+MainUpdaterStatusStaticTitleChecking the Internet for updates
+MainUpdaterStatusStaticTitleChecking the internet for updates
+MainVersionExpansionStaticTitleVersion 1.4 (English)
+MainVersionStaticTitleVersion 1.1 (English)
+Male_CivilianCivilian
+Male_Civilian2Mental Patient
+MapOptionsStaticTitleMap Options:
+MartyrMartyr
+MaskScrollerTipTile masks
+MechanicMechanic
+MenuButtonTitleMenu
+MenuTipQuit MapEditor to Main Menu
+MercenaryMercenary
+Mercenary_VMercenary V
+Mobile_Rift_ProjectorMobile Rift Projector
+ModemAcceptButtonTitleAccept
+ModemAddPlayerButtonTitleAdd Player
+ModemAnswerButtonTitleAnswer
+ModemAnsweringAnswering ...
+ModemBackButtonTitlePrevious Menu
+ModemConfigButtonTitleModem Setup
+ModemConnectingTitleStaticTitleModem Connecting....
+ModemDeletePlayerButtonTitleDelete Player
+ModemDeletePlayerDescDelete this entry from the address book?
+ModemDeletePlayerStaticTitleConfirm Delete
+ModemDialButtonTitleDial
+ModemDialPulseTone
+ModemDialTitleStaticTitleDialing Method
+ModemDialTonePulse
+ModemDialingDialing ...
+ModemEdIpStaticTitlePlayer's Phone Number
+ModemEdNameStaticTitlePlayer's Name
+ModemEditPlayerButtonTitleEdit Player
+ModemErrorAnswerError attempting to Answer
+ModemErrorDialError attempting to Dial
+ModemInitTitleStaticTitleInitialization String
+ModemMainButtonTitleMain Menu
+ModemNameDefault[name]
+ModemNameStaticTitlePlayers
+ModemNumberDefault[phone number]
+ModemNumberStaticTitlePhone Numbers
+ModemPhoneBookButtonTitlePhone Book
+ModemPortTitleStaticTitleModem Port
+ModemSetupButtonTitleSelect Modem
+ModemStatusAbortButtonTitleABORT
+ModemStatusAcceptedCall has been accepted by this station
+ModemStatusCallStatusStaticTitleModem Call Status
+ModemStatusConnectedA Connection has been Established
+ModemStatusDialToneDial-Tone Detected
+ModemStatusDialingDialing in progress ...
+ModemStatusDisconnectedThe Call was Disconnected
+ModemStatusDisconnectedBusyThe Call was Disconnected since the other end is busy
+ModemStatusDisconnectedNoAnswerThe Call was Disconnected since there was no answer
+ModemStatusDisconnectedNoDialToneThe Call was Disconnected since there was no Dial-Tone
+ModemStatusDisconnectedNormalThe Call was Disconnected by the other end
+ModemStatusDisconnectedRejectedThe Call was Disconnected due to rejection by the other end
+ModemStatusDisconnectedUnkownThe Call was Disconnected for an unkown reason
+ModemStatusPrivilegeMonitorThis station has call monitor privileges
+ModemStatusPrivilegeOwnerThis station has call owner privileges
+ModemStatusProceedingThe Call is Proceeding
+ModemStatusRingingTelephone is ringing...
+ModemSubTitleModemStaticTitleSelect Modem to Use
+ModemSubTitlePhoneStaticTitleModify Phone Number List
+ModemSubTitleSetupStaticTitleModem Configuration
+ModemSubTitleStaticTitleModify Phone Number List
+ModemTitleStaticTitleModem Connection
+ModemUnableToConnectDescCould not connect to Game
+ModemUnableToConnectStaticTitleError
+ModemUnableToInitialiseDescCould not initialize modem interface
+ModemUnableToInitialiseStaticTitleError
+ModemWarningNoModemDescYou don't have a modem selected in Modem Setup
+ModemWarningNoModemStaticTitleWarning
+ModemWarningNoNumberDescYou don't have a phone number selected to dial
+ModemWarningNoNumberStaticTitleWarning
+NEW_GOAL1Alert! New orders have come in.  A classified mission has gone bad.
+NEW_GOAL2As the only force in the area, it is up to you to salvage the operation.
+NEW_GOAL3A vital weakness has been discovered in the Rift Generators, but in order to
+NEW_GOAL4exploit it, we need the plans for the Imperium Rift Creator. Our spy is
+NEW_GOAL5already at the enemy HQ. Get him in, steal the plans, and get him back to
+NEW_GOAL6your base ASAP!
+NestBiotech Compound Level 1
+Nest2Biotech Compound Level 2
+NetRefusalGameBeingLaunchedDescGame is currently closed
+NetRefusalGameBeingLaunchedStaticTitleWarning
+NetRefusalGameLockedDescThe game is currently locked
+NetRefusalGameLockedStaticTitleWarning
+NetRefusalJoinTimeoutDescTimed out attempting to join game
+NetRefusalJoinTimeoutStaticTitleWarning
+NetRefusalNameUsedDescPlayer name is already used
+NetRefusalNameUsedStaticTitleWarning
+NetRefusalTooManyDescThere are too many players in the game
+NetRefusalTooManyStaticTitleWarning
+NetRefusalUnknownDescCan join game
+NetRefusalUnknownStaticTitleWarning
+NeutralTipSet neutral with player
+NexuxMatrix
+ObjBrushCircleTipSet brush to circle shape
+ObjBrushDiamondTipSet brush to diamond shape
+ObjBrushSquareTipSet brush to square shape
+ObjectBrushSizeStaticTitleBrush Size
+ObjectBrushStaticTitleBrushes
+ObjectScrollerTipSelect Overlay(s)
+OrderBehavDefaultButtonTitleDefault
+OrderBehavDefaultTipSet units to default behaviour
+OrderBehavGuardButtonTitleGuard
+OrderBehavGuardTipSet units guard behaviour
+OrderBehavPursueButtonTitlePursue
+OrderBehavPursueTipSet units pursue behaviour
+OrderBehavStaticTitleBehavior settings
+OrderDT1StaticTitleDamage
+OrderDT2StaticTitleTolerance
+OrderDTHighButtonTitleHigh
+OrderDTHighTipUnits fight to the death
+OrderDTLowButtonTitleLow
+OrderDTLowTipUnits find repair building
+OrderDTMedButtonTitleMed
+OrderHarassButtonTitleHarass
+OrderHarassTipGive units Harass order
+OrderIND1StaticTitleIndependence
+OrderINDHighButtonTitleHigh
+OrderINDHighTipUnits autotarget units & buildings
+OrderINDLowButtonTitleLow
+OrderINDLowTipUnits don't autotarget
+OrderINDMedButtonTitleMed
+OrderINDMedTipUnits autotarget units
+OrderPR1StaticTitlePursuit
+OrderPR2StaticTitleRange
+OrderPRHighButtonTitleHigh
+OrderPRHighTipUnits chase enemies
+OrderPRLowButtonTitleLow
+OrderPRLowTipUnits don't chase enemies
+OrderPRMedButtonTitleMed
+OrderPRMedTipUnits move only in pursuit range
+OrderScoutButtonTitleScout
+OrderScoutTipGive units Scout order
+OrderSearchButtonTitleSearch & Destroy
+OrderSearchTipGive units Search & Destroy order
+OrderSetDefaultButtonTitleUse as default
+OrderSetDefaultTipSet defaults for new units
+OrderStaticTitleOrders:
+OrdersTipOrders/Config Menu
+Osiris_AndroidOsiris Android
+OutStandNoCrystalNo crystal resources
+OutStandNoStartLocPlayer %d: No start location
+OutStandNoTeamsNo players defined
+OutStandNoWaterNo water resources
+OutStandOneTeamOnly one player defined
+OutriderOutrider
+OutstandingListTipTO-DO list for a complete map
+OutstandingStaticTitleOutstanding Items:
+OverlaySelectAllButtonTitleSel All
+OverlaySelectAllTipSelect all overlays
+OvlCountStaticTitleOverlays:
+OvlCountTipNo. of overlays on map
+OvlRemoveDupsButtonTitleNo Dups
+OvlRemoveDupsTipRemove dup ovls in selection
+OvlSelectAllButtonTitleSel All
+OvlSelectAllTipSelect all overlays
+PathDirLoopedTipUnits loop on path
+PathDirOnceTipUnits follow path to end
+PathDirPingPongTipUnits ping-pong on path
+PathDirStaticTitlePath Direction:
+PathWpAddButtonTitleAdd Waypoints
+PathWpAddTipAdd waypoints to edit path
+PathWpAssignButtonTitleAssign path to unit
+PathWpAssignTipAssign path to selected units
+PathWpClearButtonTitleClear All
+PathWpClearTipClear edit path
+PathWpCopyButtonTitleCopy Waypoints
+PathWpCopyTipCopy selected path to edit path
+PathWpDeleteButtonTitleDelete
+PathWpDeleteTipDelete selected waypoints
+PathWpStaticTitleWaypoints:
+PathsTipPaths Menu
+Phase_RunnerPhase Transport
+Phase_TankPhase Tank
+PlasmaCancelButtonTitleCancel
+PlasmaCancelTipDon't generate the terrain
+PlasmaGrainEditTipGrain: 1=Fine 9=Course
+PlasmaGrainStaticTitleGrain:
+PlasmaGrainTipSet grain level
+PlasmaOkButtonTitleOk
+PlasmaOkTipGenerate the terrain
+PlasmaPopupTitleGenerate Terrain
+PlasmaPreviewTipPreview of map
+PlasmaRandomiseButtonTitleRandomize
+PlasmaRandomiseTipPick a random seed
+PlasmaSeedEditTipA random seed
+PlasmaSeedStaticTitleSeed:
+PlasmaWaterEditTipWater height level
+PlasmaWaterStaticTitleWater Level:
+PlasmaWaterTipSet water level
+Plasma_TankPlasma Tank
+Plasma_Tank_DecoyPlasma Tank Decoy
+PlayerTipPlayer options menu
+Plr1TipSelect player 1
+Plr2TipSelect player 2
+Plr3TipSelect player 3
+Plr4TipSelect player 4
+Plr5TipSelect player 5
+Plr6TipSelect player 6
+Plr7TipSelect player 7
+Plr8TipSelect player 8
+Plr9TipSelect neutral player
+PlrGroupLabelTeam %c
+PlrGroupTipSet player's team
+PlrOptionsStaticTitlePlayer Options:
+PlrRelationsStaticTitlePlayer Relations
+PlrSide0ButtonTitleFreedom Guard
+PlrSide0TipChange side to Freedom Guard
+PlrSide1ButtonTitleImperium
+PlrSide1TipChange side to Imperium
+PlrSide2ButtonTitleCivilian
+PlrSide2TipChange side to Civilian
+PlrSide3ButtonTitleTogran
+PlrSide3TipChange side to Togran
+PlrSide4ButtonTitleXenite
+PlrSide4TipChange side to Xenite
+PlrSide5ButtonTitleShadowhand
+PlrSide5TipChange side to Shadowhand
+PlrSideStaticTitlePlayer Side:
+PlrStartPosButtonTitleStart Pos
+PlrStartPosTipSet player starting position
+PopHangUpButtonTitleHang Up
+PopHaveCDButtonTitleHave CD
+PopNoButtonTitleNo
+PopNoCDButtonTitleNo CD
+PopOkButtonTitleOk
+PopYesButtonTitleYes
+PrisonerPrisoner
+QueryScenarioOverwriteCancelButtonTitleCancel
+QueryScenarioOverwriteCancelTipDon't overwrite the scenario
+QueryScenarioOverwriteDescScenario %s already exists. Overwrite it?
+QueryScenarioOverwriteOkButtonTitleOk
+QueryScenarioOverwriteOkTipOverwrite this scenario
+QueryScenarioOverwritePopupTitleWait!
+QueryScenarioSaveCancelButtonTitleCancel
+QueryScenarioSaveCancelTipDon't save scenario
+QueryScenarioSaveDescScenario %s has been modified, save it?
+QueryScenarioSaveNoButtonTitleNo
+QueryScenarioSaveNoTipDon't save & exit
+QueryScenarioSaveOkButtonTitleOk
+QueryScenarioSaveOkTipSave scenario
+QueryScenarioSavePopupTitleWait! Save Scenario?
+QueryScenarioSaveYesButtonTitleYes
+QueryScenarioSaveYesTipSave & exit
+QuitButtonTitleExit
+QuitTipQuit Tactics MapEditor
+RATR.A.T. Mk 2
+RaiderRaider
+Raider_VRaider V
+RandomButtonTitleRandom
+RandomTipGenerate random terrain
+Rapid_Armored_TransportRapid Armored Transport
+ReaperReaper
+Rearming_DeckRearming Deck
+Recon_DroneRecon Drone
+RegionNewButtonTitleNewReg
+RegionNewTipDraw a new region
+Rendezvous_PointTransport Platform
+Repair_StationRepair Station
+Repair_Station_DecoyDecoy Repair Station
+Rift_CreatorRift Creator
+Rowdy_Male_CivilianArmed Civilian
+Rowdy_Male_Civilian2Mental Patient
+SHAFT_THANKSSpecial apprecition to Shaft for a life changing experience (Roobarb & Custard)
+SH_Com_Link_StationCom Link Station
+SH_Satellite_ArraySatellite Array
+SS_ADDON_CREDITSDRE CREDITS
+SS_ADVANCED_TRAININGADVANCED
+SS_ADVANCED_TRAINING_1PATH MANAGEMENT
+SS_ADVANCED_TRAINING_2UNIT AI CONTROLS
+SS_ADVANCED_TRAINING_LINE2TRAINING
+SS_ARCHIVEARCHIVE
+SS_ARCHIVE_UPUP ONE LEVEL
+SS_AVAILABLE_GAMESAVAILABLE GAMES
+SS_BACKBACK
+SS_BASIC_TRAININGBASIC
+SS_BASIC_TRAINING_1COMBAT ENGINEERING
+SS_BASIC_TRAINING_2RESOURCE MANAGEMENT
+SS_BASIC_TRAINING_LINE2TRAINING
+SS_BLDGSBLDGS
+SS_BRIEFINGBRIEFING
+SS_BRIGHTBrighter
+SS_CIVILIANCIVILIAN
+SS_COLLECTEDCOLLECTED
+SS_COMPUTERCOMPUTER
+SS_CONSTRUCTION_KITCONSTRUCTION KIT
+SS_CONTINUECONTINUE
+SS_CREATEDCREATED
+SS_CREDITSCREDITS
+SS_CREDITSDR CREDITS
+SS_CUSTOM_MISSIONSCUSTOM MISSIONS
+SS_CUSTOM_MISSION_SELECTIONCUSTOM MISSION SELECTION
+SS_DARKDarker
+SS_DEBRIEFINGDEBRIEFING
+SS_DELETEDELETE
+SS_DESTROYEDDESTROYED
+SS_EXPANSION_PACKDARK REIGN EXPANSION
+SS_EXP_FREEDOMGUARDFreedom Guard
+SS_EXP_IMPERIUMImperium
+SS_EXP_SHADOWHANDShadowhand
+SS_EXP_XENITEXenite
+SS_FREEDOM_GUARDFREEDOM GUARD
+SS_HUMANHUMAN
+SS_IMPERIUMIMPERIUM
+SS_INSTANT_ACTIONINSTANT ACTION
+SS_LAUNCHLAUNCH
+SS_LOADLOAD
+SS_LOADSAVELOAD/SAVE
+SS_LOADSAVE_GAMEExpansion Pack Load/Save
+SS_LOAD_GAMELOAD GAME
+SS_LOAD_MISSIONLOAD GAME
+SS_LOAD_SAVED_GAMELOAD SAVED GAME
+SS_LOAD_SAVED_GAMESAVED GAME SELECTION
+SS_LOSTLOST
+SS_MAIN_INTERFACEMAIN INTERFACE
+SS_MAIN_MENUMAIN MENU
+SS_MAP_SIZESIZE
+SS_MISSIONMISSION
+SS_MISSION_LOCATION_00In Training 1
+SS_MISSION_LOCATION_01In Training 2
+SS_MISSION_LOCATION_02In Training 3
+SS_MISSION_LOCATION_03In Training 4
+SS_MISSION_LOCATION_04In Mission 1
+SS_MISSION_LOCATION_05In Mission 2
+SS_MISSION_LOCATION_06In Mission 3
+SS_MISSION_LOCATION_07In Mission 4
+SS_MISSION_LOCATION_08In Mission 5
+SS_MISSION_LOCATION_09In Mission 6
+SS_MISSION_LOCATION_10In Mission 7
+SS_MISSION_LOCATION_11In Mission 8
+SS_MISSION_LOCATION_12In Mission 9
+SS_MISSION_LOCATION_13In Mission 10
+SS_MISSION_LOCATION_14In Mission 11
+SS_MISSION_LOCATION_15In Mission 12
+SS_MISSION_LOCATION_16In Mission 13
+SS_MISSION_LOCATION_17In Mission 14
+SS_MISSION_LOCATION_18In Mission 15
+SS_MISSION_LOCATION_19In Mission 16
+SS_MISSION_LOCATION_20In Mission 17
+SS_MISSION_LOCATION_21In Mission 18
+SS_MISSION_LOCATION_22In Mission 19
+SS_MISSION_LOCATION_23In Mission 20
+SS_MISSION_LOCATION_CUBESaved on Bridge
+SS_MISSION_LOCATION_EXPSaved in Expansion
+SS_MISSION_NAME_01RAID ON ALCINE
+SS_MISSION_NAME_02POISON SKY
+SS_MISSION_NAME_03PRISON BREAK
+SS_MISSION_NAME_04TERON OCCUPATION
+SS_MISSION_NAME_05KENDRICK WATER ASSAULT
+SS_MISSION_NAME_06INFILTRATION ON MALIK
+SS_MISSION_NAME_07SUBTERFUGE
+SS_MISSION_NAME_08THE DESICCATOR
+SS_MISSION_NAME_09THE CURE
+SS_MISSION_NAME_10SIEGE OF INDRA
+SS_MISSION_NAME_11LAST STAND
+SS_MISSION_NAME_12DEATH BLOW
+SS_MISSION_PROGRESSIONMISSION PROGRESSION
+SS_MISSION_PROGRESSION_00Training 1
+SS_MISSION_PROGRESSION_01Training 2
+SS_MISSION_PROGRESSION_02Training 3
+SS_MISSION_PROGRESSION_03Training 4
+SS_MISSION_PROGRESSION_04Mission 1
+SS_MISSION_PROGRESSION_05Mission 2
+SS_MISSION_PROGRESSION_06Mission 3
+SS_MISSION_PROGRESSION_07Mission 4
+SS_MISSION_PROGRESSION_08Mission 5
+SS_MISSION_PROGRESSION_09Mission 6
+SS_MISSION_PROGRESSION_10Mission 7
+SS_MISSION_PROGRESSION_11Mission 8
+SS_MISSION_PROGRESSION_12Mission 9
+SS_MISSION_PROGRESSION_13Mission 10
+SS_MISSION_PROGRESSION_14Mission 11
+SS_MISSION_PROGRESSION_15Mission 12
+SS_MISSION_PROGRESSION_16Mission 13
+SS_MISSION_PROGRESSION_17Mission 14
+SS_MISSION_PROGRESSION_18Mission 15
+SS_MISSION_PROGRESSION_19Mission 16
+SS_MISSION_PROGRESSION_20Mission 17
+SS_MISSION_PROGRESSION_21Mission 18
+SS_MISSION_PROGRESSION_22Mission 19
+SS_MISSION_PROGRESSION_23Mission 20
+SS_MISSION_SHADOWHAND_001: Force Recon
+SS_MISSION_SHADOWHAND_012: The Betrayal
+SS_MISSION_SHADOWHAND_023: Operation Doppelganger
+SS_MISSION_SHADOWHAND_034: Fire With Fire
+SS_MISSION_SHADOWHAND_045: The Octagon
+SS_MISSION_SHADOWHAND_056: Snow Crash
+SS_MISSION_SHADOWHAND_067: Endgame
+SS_MISSION_XENITE_001: Silent Assault
+SS_MISSION_XENITE_012: First Contact
+SS_MISSION_XENITE_023: The Carriden Cavalry
+SS_MISSION_XENITE_034: Genesis
+SS_MISSION_XENITE_045: Battle for Ninevah
+SS_MISSION_XENITE_056: Lights Out
+SS_MISSION_XENITE_067: Sacrifice of the Marked
+SS_MULTI_PLAYERMULTI PLAYER
+SS_NO_CDYou must insert Dark Reign CD before continuing.
+SS_NO_CD_EX_ANYPlease restart with a CD!
+SS_NO_CD_EX_EXPANSIONPlease restart with an Expansion CD!
+SS_NO_CD_EX_INSERT_EXPANSIONInsert your Dark Reign Expansion CD to continue.
+SS_NO_CD_EX_INSERT_ORIGIONALInsert your Origional Dark Reign CD to continue.
+SS_NO_CD_EX_ORIGIONALPlease restart with an Original CD!
+SS_NUMBER_OF_ENEMIESNUMBER OF ENEMIES
+SS_OPTIONSOPTIONS
+SS_PLAYERPLAYER
+SS_PLAY_CUSTOM_MISSIONPLAY CUSTOM MISSION
+SS_PREVIOUS_MENUPREVIOUS MENU
+SS_QUITQUIT
+SS_QUIT_TO_MAIN_MENUQUIT TO MAIN MENU
+SS_QUIT_TO_WIN95QUIT TO WIN95
+SS_REALLY_QUITQuit without saving? Hit '%s' to QUIT.
+SS_REPLAYREPLAY
+SS_REPLAY_INTROREPLAY INTRO
+SS_REPLAY_MISSIONREPLAY MISSION
+SS_SAVESAVE
+SS_SAVED_CUSTOM_MISSIONSSAVED CUSTOM MISSIONS
+SS_SAVED_FIXED_MISSIONSSAVED GAMES
+SS_SAVED_FIXED_MISSIONSSaved Games
+SS_SAVE_GAMESAVE GAME
+SS_SAVE_LOCATIONSAVE LOCATION
+SS_SAVE_MISSIONSAVE GAME
+SS_SAVE_PROMPTSave as:
+SS_SHADOWHANDShadowhand
+SS_SHADOWHAND_1Force Recon
+SS_SHADOWHAND_2The Betrayal
+SS_SHADOWHAND_3Operation Doppelganger
+SS_SHADOWHAND_4Fire With Fire
+SS_SHADOWHAND_5The Octagon
+SS_SHADOWHAND_6Snow Crash
+SS_SHADOWHAND_7Endgame
+SS_SIDESIDE
+SS_SINGLE_PLAYERSINGLE PLAYER
+SS_SINGLE_PLAYER_OPTIONSSINGLE PLAYER OPTIONS
+SS_START_NEW_GAMEDARK REIGN
+SS_START_NEW_GAMESTART NEW GAME
+SS_STATS_TITLEMission Statistics
+SS_STAT_BUILDINGS_CREATEDBuildings Created	%d	%d
+SS_STAT_BUILDINGS_DESTROYEDBuildings Destroyed	%d	%d
+SS_STAT_BUILDINGS_LOSTBuildings Lost	%d	%d
+SS_STAT_SIDE_CIVILIANCiv
+SS_STAT_SIDE_FREEDOM_GUARDFG
+SS_STAT_SIDE_IMPERIUMImp
+SS_STAT_SIDE_SHADOWHANDSH
+SS_STAT_SIDE_XENITEXen
+SS_STAT_TAELON_COLLECTEDTaelon Collected	%d	%d
+SS_STAT_UNITS_CREATEDUnits Created	%d	%d
+SS_STAT_UNITS_DESTROYEDUnits Destroyed	%d	%d
+SS_STAT_UNITS_LOSTUnits Lost	 	%d	%d
+SS_STAT_WATER_COLLECTEDWater Collected	%d	%d
+SS_TAELONTAELON
+SS_TOGRANTOGRAN
+SS_UNITSUNITS
+SS_WATERWATER
+SS_XENITEXenite
+SS_XENITE_1Silent Assault
+SS_XENITE_2First Contact
+SS_XENITE_3The Carriden Cavalry
+SS_XENITE_4Genesis
+SS_XENITE_5Battle for Ninevah
+SS_XENITE_6Lights Out
+SS_XENITE_7Sacrifice of the Marked
+S_C_A_R_A_B_DecoyS.C.A.R.A.B. Decoy
+S_C_A_R_A_B_ShieldS.C.A.R.A.B. Shield
+SaboteurSaboteur
+SaveAsButtonTitleSave As ...
+SaveAsTipSave to different name
+SaveButtonTitleSave
+SaveTipSave selected scenario
+ScenarioChangedStaticTitleModified?
+ScenarioCreateCancelButtonTitleCancel
+ScenarioCreateCancelTipDon't create the scenario
+ScenarioCreateHeightEditTipMap height of scenario
+ScenarioCreateHeightStaticTitleMap Height:
+ScenarioCreateNameEditTipName of new scenario
+ScenarioCreateNameStaticTitleName:
+ScenarioCreateOkButtonTitleOk
+ScenarioCreateOkTipCreate the scenario
+ScenarioCreatePopupTitleCreate Scenario 
+ScenarioCreateWidthEditTipMap width of scenario
+ScenarioCreateWidthStaticTitleMap Width:
+ScenarioCreatingDescCreating %s .. Please Wait.
+ScenarioCreatingPopupTitleCreating Scenario
+ScenarioDeleteDescDeleting Scenario .. %s
+ScenarioDeletePopupTitleDelete Scenario
+ScenarioFilesStaticTitleScenario File:
+ScenarioListTipSelect a scenario to edit
+ScenarioLoadingDescLoading %s .. Please Wait.
+ScenarioLoadingPopupTitleLoading Scenario
+ScenarioNameTipCurrent scenario name
+ScenarioPlrsTipNumber of players
+ScenarioQueryDeleteCancelButtonTitleCancel
+ScenarioQueryDeleteCancelTipDon't delete this scenario
+ScenarioQueryDeleteDescDelete Scenario %s ?
+ScenarioQueryDeleteOkButtonTitleOk
+ScenarioQueryDeleteOkTipDelete this scenario
+ScenarioQueryDeletePopupTitleDelete Scenario
+ScenarioSaveAsCancelButtonTitleCancel
+ScenarioSaveAsNameStaticTitleNew Name:
+ScenarioSaveAsOkButtonTitleOk
+ScenarioSaveAsPopupTitleSave Scenario As
+ScenarioSavingDescWriting %s .. Please Wait.
+ScenarioSavingPopupTitleSaving Scenario
+ScenarioSizeTipSize of map
+ScenarioTypeLabel1Singleplayer Missions
+ScenarioTypeLabel2Multiplayer Maps
+ScenarioTypeLabel2Multiplayer Missions
+ScenarioTypeLabel3Multiplayer Campaigns
+ScenarioTypeLabel3Multiplayer Missions
+ScenarioTypeStaticTitleScenario Type
+ScenarioTypeTipChange scenario type
+ScoutScout
+Scout_TankScout Runner
+SelectAllButtonTitleSel All
+SelectAllTipSelect all objects
+SerialBackButtonTitlePrevious Menu
+SerialCreateButtonTitleCreate Game
+SerialJoinButtonTitleJoin Game
+SerialMainButtonTitleMain Menu
+SerialStaticBaudStaticTitleBaud Rate
+SerialStaticPortStaticTitleComm Port
+SerialStaticSetupStaticTitleCommunications Port Setup
+SerialStaticTitleStaticTitleSerial Connection
+SerialUnableToIniChatRulesStaticTitletialiseDescCould not initialise serial interface
+SerialUnableToInitialiseDescCould not initialise serial interface
+SerialUnableToInitialiseStaticTitleError
+SetStartPosButtonTitleStart Pos
+SetStartPosTipSet starting position for player
+Shock_WaveShock Wave
+ShredderShredder
+Shredder2Shadowblade
+Shredder2_DecoyShadowblade Decoy
+Shredder_DecoyShredder Decoy
+Side0ButtonTitleFG
+Side0TipChange side to FG
+Side1ButtonTitleIMP
+Side1TipChange side to IMP
+Side2ButtonTitleCivilian
+Side2TipChange side to civilian
+Side3ButtonTitleTogran
+Side3TipChange side to Togran
+Skirmish_TankSkirmish Tank
+Sky_BikeSky Bike
+Sky_FortressSky Fortress
+Small_Centre_BridgeBridge Junction
+Small_Horizontal_BridgeSmall Horizontal Bridge
+Small_Vertical_BridgeSmall Vertical Bridge
+Small_Wall_1Barricade
+Small_Wall_2Barricade
+SniperSniper
+Spider_BikeSpider Bike
+Spider_Bike_VSpider Bike V
+StartCredStaticTitleStarting Credits
+StartCreditTipSet player's starting credits
+StatsPlayerStaticTitlePlayer
+StatsSummaryStaticTitleSummary:
+StatsTipStatus Menu
+StatsTotalStaticTitleTotal
+Suicide_ZombieSuicide Zombie
+THREE_ZERO_THREELook near the left-center of the map...
+TSmall_Centre_BridgeBridge Junction
+TSmall_Horizontal_BridgeHorizontal Bridge
+TSmall_Vertical_BridgeVertical Bridge
+T_Phasing_FacilityPhasing Facility
+Tachyon_TankTachion Tank
+Tachyon_Tank_DecoyTachion Tank Decoy
+Taelon_ExtractorTaelon
+Taelon_Power_GeneratorTaelon Power Generator
+Tank_HunterTank Hunter
+TechLevelLabelStaticTitleTech Level:
+TechLevelTipSet tech level for scenario
+TerraformMarshMarsh Terraformer
+TerraformRoadRoad Terraformer
+TerrainAltitudeStaticTitleAltitude
+TerrainBrushSizeStaticTitleBrush Size
+TerrainBrushStaticTitleBrushes
+TerrainDecTipSwitch to previous terrain
+TerrainIncTipSwitch to next terrain
+TerrainLoadingDescLoading %s .. Please Wait.
+TerrainLoadingPopupTitleLoading Terrain
+TerrainMaskStaticTitleMasks
+TerrainNameStaticTitleTerrain:
+TerrainNameTipCurrent terrain
+TerrainNextButtonTitleNext
+TerrainNextTipLoad next terrain set
+TerrainOptionsStaticTitleTerrain Options:
+TerrainPaintStaticTitlePaint
+TerrainPrevButtonTitlePrev
+TerrainPrevTipLoad previous terrain set
+TerrainTilesStaticTitleTiles
+TerrainTipTerrain Menu
+TerrainZoomStaticTitleZoom
+TextureScrollerTipSelect terrain texture
+TextureVariationTipRandom/fixed texture variation
+ToggleIDsButtonOffTitleShow IDs
+ToggleIDsButtonOnTitleHide IDs
+ToggleIDsTipToggle IDs for selected objects
+TogglePlayerButtonOffTitleShow Plr
+TogglePlayerButtonOnTitleHide Plr
+TogglePlayerTipToggle player number
+Togran_Advanced_Assembly_PlantAdvanced Assembly Plant
+Togran_Advanced_Training_FacilityAdvanced Training Facility
+Togran_Air_Defense_SiteAir Defense Site
+Togran_Assembly_PlantAssembly Plant
+Togran_DoorTogra's Workshop
+Togran_HeadquartersTogran Headquarters
+Togran_Headquarters_1Headquarters 1
+Togran_Headquarters_2Headquarters 2
+Togran_Headquarters_3Headquarters 3
+Togran_Landing_VesselTogran Landing Vessel
+Togran_Laser_TurretTogran Laser Turret
+Togran_MonolithMonolith
+Togran_Togras_LaboratoryTogra's Laboratory
+Togran_Training_FacilityTraining Facility
+TrainerRanger
+Triple_Rail_Hover_TankTriple Rail Hover Tank
+Triple_Rail_Hover_Tank_VTriple Rail Hover Tank V
+UE_DEF_TYPE_HUMANHuman
+UE_HOLD_TAELON_TTaelon
+UE_OPTIONS_GOptions
+UE_PHASEPhase
+UE_SELECT_TSelect
+UE_SIDE_ALLAll
+UE_SIDE_CIVCivilian
+UE_SIDE_FGFreedom Guard
+UE_SIDE_IMPImperium
+UnRimButtonTitleUnRim
+UnRimTipUnrim terrain edges
+UnitCountStaticTitleUnits:
+UnitCountTipNo. of units on map
+UnitScrollerTipSelect Unit
+UnitSelectAllButtonTitleSel All
+UnitSelectAllTipSelect all units
+UnitSelectPlrButtonTitleSel Plr
+UnitSelectPlrTipSelect all player units
+UnitSelectTeamButtonTitleSel Team
+UnitSelectTeamTipSelect all player units
+WaterCountStaticTitleWater:
+WaterCountTipTotal water resources on map
+Water_ExtractorPure Water Spring
+Water_Launch_PadWater Launch Pad
+WorthCountStaticTitleWorth ('000):
+WorthCountTipTotal worth in thousands
+ZoomDecTipZoom In
+ZoomIncTipZoom Out
+ZoomStaticTitleZoom
+ZoomTipZoom in/out

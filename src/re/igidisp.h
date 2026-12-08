@@ -105,6 +105,10 @@ void IGI_InitClocks();
 void IGI_DoneClocks();
 void IGI_InitDisp();
 void IGI_CloseDisp();
+// Advanced: 1 = help button, 2 = hold button of the top bar at this screen point, else 0.
+int IGI_AdvTopBarButtonAt(int x, int y);
+// Advanced: redraw the whole interface (top bar, panels, every zone) on the next update.
+void IGI_AdvRedrawAll();
 
 // The 0x00431190 match is inside UpdateMfdBackground's jump table.
 

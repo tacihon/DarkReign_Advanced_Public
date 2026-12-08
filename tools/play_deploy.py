@@ -78,6 +78,11 @@ def main():
     copied = copy_tree(project.NATIVE_RUNTIME, play)
     executable = play / args.exe_name
     shutil.copy2(binary, executable)
+    # Advanced: the settings launcher (prebuilt; launcher/build_launcher.sh rebuilds it).
+    launcher = project.ROOT / "launcher" / "bin" / "DarkReign_Launcher.exe"
+    if launcher.is_file() and not same_file(launcher, play / launcher.name):
+        shutil.copy2(launcher, play / launcher.name)
+        print(f"Launcher: {play / launcher.name}")
     print(f"Game data: {copied} file(s) updated in {play}")
     print(f"Executable: {executable}")
     print(f"SHA-256: {project.sha256(executable)}")

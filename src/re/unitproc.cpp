@@ -1,4 +1,5 @@
 #include "unitproc.h"
+#include "adv_attackmove.h"
 #include "ai.h"
 #include "build.h"
 #include "debug.h"
@@ -435,6 +436,7 @@ void Units_ProcessAll() {
     const auto start_artillery = performance_ticks();
     Units_PostProcessArtillery();
     mono_display(7, original_data::str_005C98A0, performance_ticks() - start_artillery + clear_ticks);
+    adv::AttackMove_Tick();
 }
 
 void Units_UpdateSeen(UNIT* unit) {

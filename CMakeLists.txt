@@ -233,7 +233,7 @@ set(DARKREIGN_NATIVE_SOURCES
     ai_debug.cpp ai_team.cpp aibuild.cpp save.cpp save_archive.cpp saveblk.cpp saveptr.cpp saveget.cpp
     igiinit.cpp igizone.cpp igidisp.cpp igievnt.cpp briefing.cpp edit.cpp shell_chunks.cpp
     shell_cdrom.cpp shell_redsmk.cpp movie_backend.cpp shell_redwin.cpp shell.cpp tactics.cpp debug.cpp error.cpp
-    tlog.cpp deb_cons.cpp getargs.cpp)
+    tlog.cpp deb_cons.cpp getargs.cpp adv_settings.cpp adv_attackmove.cpp adv_help.cpp adv_mp4.cpp adv_rally.cpp adv_sidecar.cpp)
 list(TRANSFORM DARKREIGN_NATIVE_SOURCES PREPEND "src/re/")
 if(WIN32)
 set_source_files_properties(src/re/expressn.cpp src/re/parse_it.cpp src/re/pathsrch.cpp src/re/pathsrch_astar.cpp src/re/sortlist.cpp src/re/terrain.cpp src/re/palstuff.cpp src/re/schedule.cpp
@@ -287,7 +287,7 @@ target_compile_definitions(darkreign-engine PUBLIC
     SDL_MAIN_HANDLED UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(darkreign-engine PUBLIC
     darkreign-zlib104 SDL3::SDL3-static SDL3_mixer::SDL3_mixer-static darkreign-libsmacker OpenGL::GL
-    darkreign-anet ws2_32 winmm user32 gdi32 shell32 dbghelp)
+    darkreign-anet ws2_32 winmm user32 gdi32 shell32 dbghelp ole32 mfplat mfplay mfuuid)
 
 add_executable(darkreign WIN32 src/re/dk_standalone_main.cpp)
 # Match the pinned PE's stack reserve and commit. Net_trans alone uses 1 MB.

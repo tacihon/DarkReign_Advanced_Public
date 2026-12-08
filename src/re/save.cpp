@@ -1,4 +1,5 @@
 #include "save.h"
+#include "adv_sidecar.h"
 #include "save_archive.h"
 #include "save_ai_fields.h"
 #include "save_unit_fields.h"
@@ -3223,6 +3224,7 @@ int Save_WriteGame(const char* filename, int shell_only) {
             (shell_only || Save_WriteMain(&file))) {
             saved = transaction.commit();
             if (!saved) save_failed("commit destination", "%s", destination.string().c_str());
+            else if (!shell_only) adv::Sidecar_Write(filename); // Advanced: building groups, hold position
         }
     } else {
         save_failed("open destination", "%s", destination.string().c_str());
@@ -3256,8 +3258,10 @@ int Save_ReadGame(const char* filename, int read_body) {
                     } else {
                         if (read_body) {
                             log(0x6E6, original_data::str_005EF414, original_data::str_005EF438);
-                            if (Save_ReadMain(file)) restore_shell_progress(header);
-                            else status = 1;
+                            if (Save_ReadMain(file)) {
+                                restore_shell_progress(header);
+                                adv::Sidecar_Read(filename); // Advanced: building groups, hold position
+                            } else status = 1;
                             save_mode() &= ~load_pending;
                         } else {
                             log(0x6EC, original_data::str_005EF458, original_data::str_005EF47C);

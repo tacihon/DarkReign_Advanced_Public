@@ -1,4 +1,11 @@
 #include "igievnt.h"
+#include "adv_settings.h"
+#include "adv_help.h"
+#include "adv_selection.h"
+#include "adv_gameplay.h"
+#include "sortdisp.h"
+#include "adv_attackmove.h"
+#include "adv_controls.h"
 #ifdef DARKREIGN_PORTMASTER
 #include "handheld_input.h"
 #include "sdl_input.h"
@@ -376,6 +383,52 @@ void clear_selected() {
 void clear_building() {
     BuildId_Clear(&selected_building_id());
     selected_building() = nullptr;
+    adv::g_extra_buildings.clear();
+}
+
+// Advanced: run a building command for the selected building and then for
+// each extra selected building, as if each had been selected alone.
+template <class Command>
+void for_each_selected_building(Command command) {
+    command();
+    auto* const primary = selected_building();
+    if (!primary || adv::g_extra_buildings.empty()) return;
+    std::vector<BUILDING*> others;
+    adv::ForEachExtraBuilding(view_team(), [&](BUILDING* building) {
+        if (building != primary) others.push_back(building);
+    });
+    for (auto* building : others) {
+        selected_building() = building;
+        command();
+    }
+    selected_building() = primary;
+}
+
+void add_extra_building(BUILDING* building) {
+    if (!building || building == selected_building()) return;
+    bool present = false;
+    adv::ForEachExtraBuilding(view_team(), [&](BUILDING* other) { present = present || other == building; });
+    if (present) return;
+    BUILD_ID handle{};
+    BuildId_Setup(&handle, building);
+    adv::g_extra_buildings.push_back(handle);
+}
+
+
+// Every own building of the same kind in view joins the selection.
+void select_building_set(const std::vector<BUILDING*>& buildings);
+
+void select_buildings_of_type_on_screen(BUILDING* clicked) {
+    // The grid holds buildings by their corner tile: look a few tiles beyond the view.
+    const int x = ::dk::view_tile_coordinates.x;
+    const int y = ::dk::view_tile_coordinates.y;
+    std::vector<BUILDING*> buildings{clicked};
+    ITERATOR iterator{};
+    Iterate_BuildInitMapGrid(&iterator, view_team(), 0, x - 4, y - 4, x + Map_ViewTileXSize() + 1, y + Map_ViewTileYSize() + 1);
+    while (auto* building = Iterate_BuildNextMapGrid(&iterator))
+        if (building != clicked && building->type == clicked->type && building->team == view_team())
+            buildings.push_back(building);
+    select_building_set(buildings);
 }
 
 void clear_action_modes() {
@@ -401,6 +454,55 @@ void actions_on_select() {
     if (Units_ListSize(&selected_units()) == 1 && (first_selected_unit()->type->flags & 0x100))
         change_mfd(1);
     play_unit_sound(first_selected_unit());
+}
+
+void select_building_set(const std::vector<BUILDING*>& buildings);
+
+void box_select_buildings(int left, int top, int right, int bottom, std::vector<BUILDING*> buildings = {}) {
+    if (right < left) std::swap(left, right);
+    if (bottom < top) std::swap(top, bottom);
+    // The grid holds a building by its corner tile, so big ones (the headquarters)
+    // are looked for well up and left of the box; a building counts when its picture
+    // overlaps the box.
+    constexpr int kReach = 8;
+    ITERATOR iterator{};
+    Iterate_BuildInitMapGrid(&iterator, view_team(), 0, (std::max)(0, left / 24 - kReach), (std::max)(0, top / 24 - kReach),
+                             right / 24 + 1, bottom / 24 + 1);
+    while (auto* building = Iterate_BuildNextMapGrid(&iterator)) {
+        if (building->team != view_team() || !building->overlays[0] || !building->overlays[0]->element) continue;
+        int x0{}, y0{}, x1{}, y1{};
+        Sortdisp_GetExtent(building->overlays[0]->element, &x0, &y0, &x1, &y1);
+        x1 = x0 + building->overlays[0]->x_extent;
+        y1 = y0 + building->overlays[0]->y_extent;
+        if (x1 < left || x0 > right || y1 < top || y0 > bottom) continue;
+        if (std::find(buildings.begin(), buildings.end(), building) == buildings.end()) buildings.push_back(building);
+    }
+    select_building_set(buildings);
+}
+
+// Advanced: select several own buildings at once - the first is the primary one,
+// the rest extra. When turrets are among them their gun crews are selected
+// instead (as clicking a single turret does).
+void select_building_set(const std::vector<BUILDING*>& buildings) {
+    if (buildings.empty()) return;
+    bool turrets = false;
+    for (auto* building : buildings)
+        for (auto& handle : building->occupants) turrets = turrets || UnitId_Ptr(&handle);
+    clear_building();
+    if (turrets) {
+        clear_selected();
+        for (auto* building : buildings)
+            for (auto& handle : building->occupants)
+                if (auto* unit = UnitId_Ptr(&handle)) add_selected_unique(unit);
+        IGI_SelUnitsValidate();
+        play_unit_sound(first_selected_unit());
+        return;
+    }
+    clear_selected();
+    BuildId_Setup(&selected_building_id(), buildings.front());
+    selected_building() = BuildId_Ptr(&selected_building_id());
+    for (std::size_t i = 1; i < buildings.size(); ++i) add_extra_building(buildings[i]);
+    clear_action_modes();
 }
 
 void select_building(BUILDING* building) {
@@ -868,7 +970,12 @@ std::uint8_t IGI_ChangeMfdMode(int mode) {
         mask = 2;
         break;
     case 2: zone = 0x1F; mask = ::dk::igi_build_panel.advanced_orders ? 8 : 4; break;
-    case 3: zone = 0x20; mask = ::dk::igi_trail_panel.advanced ? 0x20 : 0x10; break;
+    case 3:
+        // Advanced: the merged trail tab is always the advanced page.
+        if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) ::dk::igi_trail_panel.advanced = 1;
+        zone = 0x20;
+        mask = ::dk::igi_trail_panel.advanced ? 0x20 : 0x10;
+        break;
     case 4: zone = 0x21; mask = 0x40; break;
     case 5: zone = 0x22; mask = 0x80; break;
     case 6: zone = 0x23; mask = 0x100; break;
@@ -1987,6 +2094,18 @@ int event_relation_action(int team) {
     return 0;
 }
 
+bool selected_healer(UNIT* unit, UNIT* target) {
+    return unit != target && (event_unit_flags(unit) & 0x04000000U) && Units_IsTargetAppropriate(unit, target);
+}
+
+bool any_selected_healer(UNIT* target) {
+    ITERATOR iterator{};
+    Iterate_UnitInitList(&iterator, &selected_units());
+    while (auto* unit = Iterate_UnitNextList(&iterator))
+        if (selected_healer(unit, target)) return true;
+    return false;
+}
+
 int event_default_action(UNIT* target, BUILDING* building, WAYPOINT* waypoint, UNIT* unit,
                          BUILDING* selected, int x, int y, int modifiers) {
     if (waypoint) return 0x28;
@@ -1995,6 +2114,11 @@ int event_default_action(UNIT* target, BUILDING* building, WAYPOINT* waypoint, U
             if (unit && unit != target && (event_unit_flags(unit) & 0x04000000U) &&
                 target->type->max_hp > target->hp && Units_ListSize(&selected_units()) == 1 &&
                 Units_IsTargetAppropriate(unit, target))
+                return (event_unit_flags(target) & 0x400) ? 0x17 : 0x16;
+            // Advanced: medics or repairers inside a larger selection still treat
+            // a damaged friendly unit; the rest of the selection stays put.
+            if (target->type->max_hp > target->hp && Units_ListSize(&selected_units()) > 1 &&
+                any_selected_healer(target))
                 return (event_unit_flags(target) & 0x400) ? 0x17 : 0x16;
             if (target->type->hold_slots) {
                 ITERATOR iterator{};
@@ -2024,8 +2148,11 @@ int event_default_action(UNIT* target, BUILDING* building, WAYPOINT* waypoint, U
         return ::dk::tactics_settings.allow_fire ? event_relation_action(target->team) : 0;
     }
     if (building) {
+        // Advanced: with an own building already selected, Shift+click adds to the
+        // selection (action 0x25) instead of making a primary facility.
         if ((modifiers & 3) && building->team == view_team() && (event_build_flags(building) & 0x40) &&
-            event_build_category(building, 0x0E)) return 0x24;
+            event_build_category(building, 0x0E) && !(selected && selected->team == view_team() && !unit))
+            return 0x24;
         if (unit) {
             if (Team_GetRelation(unit->team, building->team) != 1 &&
                 Units_MatchedTransportPair(unit, building->type) &&
@@ -2106,8 +2233,15 @@ int event_move_action(int action, UNIT* unit, int x, int y) {
 int event_fire_action(UNIT* unit, UNIT* target, BUILDING* building, int x, int y) {
     if (!unit) return 4;
     const bool fire_at_unit = target && !(target->flags & 8);
-    if (!fire_at_unit && !building && !Fog_Visible(x, y, view_team())) return 5;
+    // Advanced: A (attack-move) and Shift+A (fire at the ground) also work on ground under
+    // the fog, with the attack cursor shown there.
     ITERATOR iterator{};
+    if (!fire_at_unit && !building && action_mode() == 3 && adv::SinglePlayer()) {
+        Iterate_UnitInitList(&iterator, &selected_units());
+        while (auto* candidate = Iterate_UnitNextList(&iterator))
+            if (event_unit_can_leave(candidate)) return 4;
+        return 5;
+    }
     Iterate_UnitInitList(&iterator, &selected_units());
     while (auto* candidate = Iterate_UnitNextList(&iterator)) {
         const bool can_fire = fire_at_unit ? Units_IsTargetAppropriate(candidate, target) != 0
@@ -2204,17 +2338,23 @@ int signed_nibble(std::uint32_t value, unsigned shift) {
     return part < 8 ? part : part - 16;
 }
 
+// Advanced: a second click on the same kind of unit within this time selects
+// every unit of that kind on screen, like Ctrl+click.
+constexpr std::uint32_t kDoubleClickMs = 400;
+std::uint32_t last_select_click_ms{};
+UNIT_TYPE* last_select_click_type{};
+
 void click_select_unit() {
     require(click_unit() != nullptr, 0xD6D, original_data::str_005F97E0, original_data::str_005F97CC);
     require(click_unit()->team == view_team(), 0xD6E, original_data::str_005F9828, original_data::str_005F9804);
     clear_action_modes();
-    if (click_modifiers() & 8) {
-        if (click_modifiers() & 4) group_select(0, 0, map_width() - 1, map_height() - 1, click_unit()->type);
-        else {
-            const int x = ::dk::view_tile_coordinates.x;
-            const int y = ::dk::view_tile_coordinates.y;
-            group_select(x, y, wrapped_difference(x, -18), wrapped_difference(y, -18), click_unit()->type);
-        }
+    const std::uint32_t now = Timer_get_ms();
+    const bool double_click = !(click_modifiers() & 0x1F) && last_select_click_type == click_unit()->type &&
+                              now - last_select_click_ms <= kDoubleClickMs;
+    last_select_click_ms = now;
+    last_select_click_type = double_click ? nullptr : click_unit()->type;
+    if ((click_modifiers() & 0x0C) == 4 || double_click) {
+        select_visible_units(click_unit()->type, (click_modifiers() & 3) != 0); // Advanced: the whole view, not 18 tiles
     } else if (click_modifiers() & 3) {
         IGI_SelUnitsToggle(click_unit());
     } else {
@@ -2253,9 +2393,65 @@ void click_construct() {
 
 } // namespace
 
-void IGI_ProcessMainViewLeftClick() {
+namespace {
+void process_main_view_click(int action);
+
+// Advanced (StarCraft scheme): what a click would do with nothing selected, so
+// a left click only selects and never gives an order.
+int selection_only_action() {
+    const UNIT_LIST units = selected_units();
+    auto* const unit = first_selected_unit();
+    auto* const building = selected_building();
+    selected_units() = UNIT_LIST{};
+    first_selected_unit() = nullptr;
+    selected_building() = nullptr;
     const int action = IGI_GetEventAction(click_unit(), click_building(), ::dk::igi_input.clicked_waypoint,
                                           click_x(), click_y(), click_modifiers());
+    selected_units() = units;
+    first_selected_unit() = unit;
+    selected_building() = building;
+    return action;
+}
+
+void starcraft_left_click() {
+    if (action_mode() != 0) {
+        IGI_ProcessMainViewLeftClick();
+        return;
+    }
+    if (!click_unit() && !click_building() && !::dk::igi_input.clicked_waypoint) {
+        if (!(click_modifiers() & 7)) IGI_RightClickDeselect();
+        return;
+    }
+    if (auto* building = click_building(); building && !click_unit() && building->team == view_team() &&
+        (click_modifiers() & 3) && selected_building() && selected_building()->team == view_team() &&
+        !first_selected_unit()) {
+        add_extra_building(building);
+        return;
+    }
+    process_main_view_click(selection_only_action());
+}
+
+// Right button pressed over the game view: give the order at once.
+void starcraft_right_click() {
+    if (action_mode() != 0) {
+        set_action(0);
+        return;
+    }
+    if (!first_selected_unit() && !selected_building()) return;
+    const int action = IGI_GetEventAction(click_unit(), click_building(), ::dk::igi_input.clicked_waypoint,
+                                          click_x(), click_y(), click_modifiers());
+    if (action == 26 || action == 37) return; // selecting stays on the left button
+    process_main_view_click(action);
+}
+} // namespace
+
+void IGI_ProcessMainViewLeftClick() {
+    process_main_view_click(IGI_GetEventAction(click_unit(), click_building(), ::dk::igi_input.clicked_waypoint,
+                                               click_x(), click_y(), click_modifiers()));
+}
+
+namespace {
+void process_main_view_click(int action) {
     switch (action) {
     case 0: case 2: case 5: case 16: case 32: case 44:
         set_action(0);
@@ -2274,6 +2470,9 @@ void IGI_ProcessMainViewLeftClick() {
             if (auto* target = click_unit()) Orders_QueueFireAtUnit(view_team(), &selected_units(), target->id, fire);
             else if (auto* building = click_building())
                 Orders_QueueFireAtBuilding(view_team(), &selected_units(), building->id, fire);
+            else if (action_mode() == 3 && adv::SinglePlayer())
+                // Advanced: A (attack) on open ground is an attack-move.
+                Orders_QueueMove(view_team(), &selected_units(), click_x(), click_y(), adv::kAttackMoveMode);
             else Orders_QueueFireAtGround(view_team(), &selected_units(), click_x(), click_y(), fire);
         }
         set_action(0);
@@ -2350,6 +2549,24 @@ void IGI_ProcessMainViewLeftClick() {
     case 22: case 23: case 25:
         if (action == 25) require(first_selected_unit() != nullptr, 0xD5E, original_data::str_005F97A8, original_data::str_005F9794);
         else require(first_selected_unit() != nullptr, 0xD3E, original_data::str_005F9710, original_data::str_005F96FC);
+        if (action != 25 && Units_ListSize(&selected_units()) > 1) {
+            // Advanced: only the medics/repairers of a mixed selection go.
+            UNIT_LIST healers{};
+            ITERATOR iterator{};
+            Iterate_UnitInitList(&iterator, &selected_units());
+            UNIT* first{};
+            while (auto* unit = Iterate_UnitNextList(&iterator)) {
+                if (!selected_healer(unit, click_unit())) continue;
+                Units_ListAdd(&healers, unit, unit->id, unit->team);
+                if (!first) first = unit;
+            }
+            if (first) {
+                play_unit_sound<true>(first);
+                Orders_QueueFireAtUnit(view_team(), &healers, click_unit()->id, 0);
+            }
+            Units_ListClear(&healers);
+            break;
+        }
         click_command_sound();
         Orders_QueueFireAtUnit(view_team(), &selected_units(), click_unit()->id, action == 25 ? click_fire_mode() : 0);
         break;
@@ -2405,16 +2622,34 @@ void IGI_ProcessMainViewLeftClick() {
         require(click_building() != nullptr, 0xE2F, original_data::str_005F996C, original_data::str_005F9958);
         IGI_SetPrimaryFacility(click_building());
         break;
-    case 37:
+    case 37: {
         require(click_building() != nullptr, 0xE37, original_data::str_005F99A4, original_data::str_005F9990);
-        select_building(click_building());
+        auto* clicked = click_building();
+        const bool own = clicked->team == view_team();
+        // Advanced: Shift+click adds an own building to the selection; Ctrl+click or a
+        // double click selects every own building of that kind on screen.
+        static std::uint32_t last_ms{};
+        static BUILDING* last_building{};
+        const std::uint32_t now = Timer_get_ms();
+        const bool double_click = own && clicked == last_building && now - last_ms <= kDoubleClickMs;
+        last_ms = now;
+        last_building = double_click ? nullptr : clicked;
+        auto* current = selected_building();
+        if (own && (click_modifiers() & 3) && current && current->team == view_team() && !first_selected_unit()) {
+            add_extra_building(clicked);
+        } else if (own && ((click_modifiers() & 0x0C) == 4 || double_click)) {
+            select_buildings_of_type_on_screen(clicked); // Ctrl + click or a double click
+        } else select_building(clicked);
         set_action(0);
         break;
+    }
     case 38: case 39:
-        if (auto* building = selected_building(); building && building->team == view_team()) {
-            if (action == 38) Orders_QueueSetBldDest(view_team(), building->id, click_x(), click_y());
-            else Orders_QueueSetClustDest(view_team(), building->id, click_x(), click_y());
-        }
+        for_each_selected_building([action] { // Advanced: every selected building gets the point
+            if (auto* building = selected_building(); building && building->team == view_team()) {
+                if (action == 38) Orders_QueueSetBldDest(view_team(), building->id, click_x(), click_y());
+                else Orders_QueueSetClustDest(view_team(), building->id, click_x(), click_y());
+            }
+        });
         set_action(0);
         break;
     case 41:
@@ -2432,6 +2667,7 @@ void IGI_ProcessMainViewLeftClick() {
         break;
     }
 }
+} // namespace
 
 namespace {
 
@@ -2493,12 +2729,22 @@ void IGI_ZHandlerAPMINI(int event) {
     } else if (event == 2) {
         switch (mouse_event_flags()) {
         case 0x20:
-            if (idle()) start_scroll_drag(0x24, operation, 3);
+            if (!idle()) break;
+            if (!adv::StarCraftControls() || (click_modifiers() & adv::kMiddleButtonModifier))
+                start_scroll_drag(0x24, operation, 3);
+            else if (action_mode() != 0) set_action(0);
+            else if (auto* unit = first_selected_unit()) {
+                // Advanced (StarCraft scheme): right click on the minimap moves.
+                play_unit_sound<true>(unit);
+                Orders_QueueMove(view_team(), &selected_units(), click_x(), click_y(), false);
+            }
             break;
         case 0x40:
             if (idle()) {
                 start_scroll_drag(0x24, operation, 4);
-                if ((click_modifiers() & 3) || (!first_selected_unit() && !action_mode())) dragging = 1;
+                if ((click_modifiers() & 3) || (!first_selected_unit() && !action_mode()) ||
+                    (adv::StarCraftControls() && !action_mode()))
+                    dragging = 1; // StarCraft scheme: left on the minimap only moves the view
             }
             break;
         case 0x200:
@@ -2521,6 +2767,8 @@ void IGI_ZHandlerAPMINI(int event) {
                     if (auto* target = click_unit()) Orders_QueueFireAtUnit(view_team(), &selected_units(), target->id, fire);
                     else if (auto* building = click_building())
                         Orders_QueueFireAtBuilding(view_team(), &selected_units(), building->id, fire);
+                    else if (action_mode() == 3 && adv::SinglePlayer())
+                        Orders_QueueMove(view_team(), &selected_units(), click_x(), click_y(), adv::kAttackMoveMode);
                     else Orders_QueueFireAtGround(view_team(), &selected_units(), click_x(), click_y(), fire);
                 }
                 set_action(0);
@@ -2638,7 +2886,10 @@ void IGI_ZHandlerAPGAME(int event) {
         auto& dragging = ::dk::igi_input.dragging;
         switch (mouse_event_flags()) {
         case 0x20:
-            if (idle()) start_scroll_drag(0x25, operation, 2);
+            if (!idle()) break;
+            if (!adv::StarCraftControls() || (click_modifiers() & adv::kMiddleButtonModifier))
+                start_scroll_drag(0x25, operation, 2);
+            else starcraft_right_click();
             break;
         case 0x40:
             if (idle()) game_view_start_left_drag();
@@ -2652,10 +2903,24 @@ void IGI_ZHandlerAPGAME(int event) {
                     const auto right = static_cast<std::uint16_t>(IGI_ScreenToMapHorizontal(::dk::igi_input.mouse_x));
                     const auto bottom = static_cast<std::uint16_t>(IGI_ScreenToMapX(::dk::igi_input.mouse_y));
                     auto* unit = first_selected_unit();
+                    // Advanced: Shift+drag over buildings adds them to the selected buildings.
+                    std::vector<BUILDING*> kept;
+                    if ((click_modifiers() & 3) && !unit) {
+                        if (auto* primary = selected_building(); primary && primary->team == view_team()) {
+                            kept.push_back(primary);
+                            adv::ForEachExtraBuilding(view_team(), [&](BUILDING* other) {
+                                if (other != primary) kept.push_back(other);
+                            });
+                        }
+                    }
                     IGI_GroupSelectUnitsInPixelRect(left, top, right, bottom,
                                                     (click_modifiers() & 8) && unit ? unit->type : nullptr);
+                    // Advanced: a box with no units in it picks the own buildings in it
+                    // (the gun crews of turrets, when there are turrets among them).
+                    if (Units_ListEmpty(&selected_units())) box_select_buildings(left, top, right, bottom, kept);
                     Mouse_Show();
-                } else IGI_ProcessMainViewLeftClick();
+                } else if (adv::StarCraftControls()) starcraft_left_click();
+                else IGI_ProcessMainViewLeftClick();
                 operation = 0;
             } else if (pending_operation() == 5) {
                 IGI_SetFullScreenMouseBounds();
@@ -2667,7 +2932,7 @@ void IGI_ZHandlerAPGAME(int event) {
             if (operation == 2) {
                 IGI_SetFullScreenMouseBounds();
                 operation = 0;
-                if (!scroll_drag_moved()) IGI_RightClickDeselect();
+                if (!scroll_drag_moved() && !adv::StarCraftControls()) IGI_RightClickDeselect();
             }
             break;
         case 0x2000:
@@ -2852,11 +3117,15 @@ void build_list_release_cancel() {
     const auto can_make = [product] { return PREREQ_CanMake(product, static_cast<std::uint8_t>(view_team())); };
     if (selected_building()) {
         if (selected_building()->team != view_team()) return;
-        if (can_make() && maker_matches(selected_building(), product)) AP_PauseConstructQueue(selected_building(), index);
-        if (building_constructs(selected_building(), type)) {
-            if (Build_IsPaused(selected_building())) Orders_QueueCancelConstruct(view_team(), selected_building()->id);
-            else Orders_QueuePauseConstruct(view_team(), selected_building()->id);
-        }
+        // Advanced: with several makers selected each one that makes this product reacts.
+        for_each_selected_building([&] {
+            auto* building = selected_building();
+            if (can_make() && maker_matches(building, product)) AP_PauseConstructQueue(building, index);
+            if (building_constructs(building, type)) {
+                if (Build_IsPaused(building)) Orders_QueueCancelConstruct(view_team(), building->id);
+                else Orders_QueuePauseConstruct(view_team(), building->id);
+            }
+        });
         return;
     }
     if (can_make()) AP_PauseConstructQueue(nullptr, index);
@@ -2914,8 +3183,15 @@ void IGI_ZHandlerBULIST(int event) {
     if (event == 0) {
         zone_update(0x2C);
         draw_misc(0x2C);
-    } else if (event == 1) build_list_update();
-    else if (event == 2) {
+    } else if (event == 1) {
+        build_list_update();
+        // Advanced: mouse wheel over the build list scrolls it a row per notch.
+        const int steps = adv::g_wheel_steps.exchange(0);
+        if (steps && ::dk::igi_shared.hover_zone == 0x2C) {
+            SList_Scroll(build_list(), 0, -steps * 50);
+            zone_update(0x2C);
+        }
+    } else if (event == 2) {
         switch (mouse_event_flags()) {
         case 0x20:
             if (idle()) start_scroll_drag(0x2C, pending_operation(), 1);
@@ -2933,7 +3209,7 @@ void IGI_ZHandlerBULIST(int event) {
                                            nullptr, nullptr, &index);
             if (row == -1 || index != ::dk::igi_pressed_build_index) break;
             switch (build_list_mode()) {
-            case 0: build_list_click_unit(index); break;
+            case 0: for_each_selected_building([index] { build_list_click_unit(index); }); break;
             case 1: build_list_click_building(index); break;
             case 2: build_list_click_spy(index, false); break;
             case 3: build_list_click_spy(index, true); break;
@@ -2944,7 +3220,7 @@ void IGI_ZHandlerBULIST(int event) {
             if (pending_operation() == 1) {
                 IGI_SetFullScreenMouseBounds();
                 if (!scroll_drag_moved()) {
-                    if (auto_construct_queue()) build_list_release_cancel();
+                    if (auto_construct_queue()) for_each_selected_building([] { build_list_release_cancel(); });
                     else IGI_RightClickDeselect();
                 }
                 pending_operation() = 0;
@@ -2989,9 +3265,129 @@ void keyboard_close_on_enter() {
     IGI_SimulateMouseEvent(1, 0x200, 1);
 }
 
+// Advanced: number groups can hold buildings too (Ctrl+number on a selected
+// building). They live for the session only; unit groups stay in the units.
+std::array<std::vector<BUILD_ID>, 10> building_groups{};
+
+BUILDING* building_group_member(BUILD_ID& handle) {
+    auto* building = BuildId_Valid(&handle) ? BuildId_Ptr(&handle) : nullptr;
+    return building && building->team == view_team() ? building : nullptr;
+}
+
+// A building belongs to one group, like a unit: joining one leaves the others.
+void leave_other_building_groups(int group, BUILDING* building) {
+    for (int i = 0; i < 10; ++i)
+        if (i != group)
+            std::erase_if(building_groups[i], [&](BUILD_ID& handle) { return building_group_member(handle) == building; });
+}
+
+} // namespace
+
+// Advanced: building groups for the save sidecar (building ids per group).
+void IGI_AdvClearBuildingGroups() {
+    for (auto& list : building_groups) list.clear();
+}
+int IGI_AdvBuildingGroupIds(int group, int* ids, int capacity) {
+    int count = 0;
+    for (auto& handle : building_groups[static_cast<std::size_t>(group)])
+        if (auto* building = building_group_member(handle); building && count < capacity) ids[count++] = building->id;
+    return count;
+}
+// The group (0-9) an own building is in, -1 for none, -2 for several.
+int IGI_AdvBuildingGroupOf(const BUILDING* building) {
+    int found = -1;
+    for (int i = 0; i < 10 && found != -2; ++i)
+        for (auto& handle : building_groups[static_cast<std::size_t>(i)])
+            if (building_group_member(handle) == building) {
+                found = found == -1 ? i : -2;
+                break;
+            }
+    return found;
+}
+void IGI_AdvAddToBuildingGroup(int group, BUILDING* building) {
+    if (group < 0 || group >= 10 || !building) return;
+    BUILD_ID handle{};
+    BuildId_Setup(&handle, building);
+    building_groups[static_cast<std::size_t>(group)].push_back(handle);
+}
+
+namespace {
+bool assign_building_group(int group, int modifiers) {
+    auto* building = selected_building();
+    if (!building || building->team != view_team()) return false;
+    auto& list = building_groups[group];
+    if (!(modifiers & 8)) {
+        list.clear();
+        IGI_UnitGroupClear(group);
+        // Advanced: units selected together with the buildings join the group as well.
+        ITERATOR units{};
+        Iterate_UnitInitList(&units, &selected_units());
+        while (auto* unit = Iterate_UnitNextList(&units)) group_add(group, unit);
+    }
+    const auto add = [&](BUILDING* member) {
+        leave_other_building_groups(group, member);
+        if (std::any_of(list.begin(), list.end(), [&](BUILD_ID& handle) { return building_group_member(handle) == member; }))
+            return;
+        BUILD_ID handle{};
+        BuildId_Setup(&handle, member);
+        list.push_back(handle);
+    };
+    add(building);
+    adv::ForEachExtraBuilding(view_team(), add);
+    if (modifiers & 8) {
+        auto& units_list = unit_groups()[group];
+        ITERATOR units{};
+        Iterate_UnitInitList(&units, &selected_units());
+        while (auto* unit = Iterate_UnitNextList(&units))
+            if (!Units_ListFind(&units_list, unit->id)) group_add(group, unit);
+    }
+    for (int i = 0; i < 10; ++i) {
+        if (i == group || Units_ListEmpty(&unit_groups()[i])) continue;
+        ITERATOR units{};
+        Iterate_UnitInitList(&units, &selected_units());
+        while (auto* unit = Iterate_UnitNextList(&units)) group_remove(i, nullptr, unit->id);
+    }
+    std_message(36);
+    return true;
+}
+
+// Advanced: buildings stored in a group recalled for its units are shown as
+// selected alongside them (extra buildings without a primary one).
+void recall_group_buildings(int group) {
+    auto& list = building_groups[group];
+    std::erase_if(list, [](BUILD_ID& handle) { return building_group_member(handle) == nullptr; });
+    for (auto& handle : list) add_extra_building(building_group_member(handle));
+}
+
+bool recall_building_group(int group, int modifiers) {
+    auto& list = building_groups[group];
+    std::erase_if(list, [](BUILD_ID& handle) { return building_group_member(handle) == nullptr; });
+    if (list.empty()) return false;
+    auto* building = building_group_member(list.front());
+    std::vector<BUILDING*> members;
+    for (auto& handle : list) members.push_back(building_group_member(handle));
+    select_building_set(members);
+    if (modifiers & 3) keyboard_center_on(building->tile_x, building->tile_y);
+    GameMsg_TriggerStdXY(::dk::game_message_slots[37 + group], building->tile_x, building->tile_y);
+    return true;
+}
+
 void apply_unit_group(int group, int modifiers) {
-    clear_building();
     require(group < 10, 0x266D, original_data::str_005FA024, original_data::str_005FA00C);
+    // Advanced: pressing a group's number twice quickly also goes to the group.
+    if (!(modifiers & (8 | 4))) {
+        static int last_group = -1;
+        static std::uint32_t last_ms{};
+        const std::uint32_t now = Timer_get_ms();
+        if (group == last_group && now - last_ms <= 400) modifiers |= 1;
+        last_group = group;
+        last_ms = now;
+    }
+    if ((modifiers & (8 | 4)) && assign_building_group(group, modifiers)) return;
+    if (!(modifiers & (8 | 4))) {
+        Units_ListValidateTeamOnMap(&unit_groups()[group], view_team());
+        if (Units_ListEmpty(&unit_groups()[group]) && recall_building_group(group, modifiers)) return;
+    }
     auto& list = unit_groups()[group];
     Units_ListValidateTeamOnMap(&list, view_team());
     if (modifiers & (8 | 4)) {
@@ -2999,9 +3395,30 @@ void apply_unit_group(int group, int modifiers) {
             std_message(20);
             return;
         }
-        IGI_UnitGroupClear(group);
-        IGI_UnitGroupAddList(group, &selected_units());
+        // Advanced: Alt+number adds the selection to the group; Ctrl+number replaces it.
+        // Buildings already in the group stay with Alt, and extra buildings shown
+        // alongside the units (a recalled mixed group) are kept with Ctrl.
+        std::vector<BUILDING*> shown;
+        adv::ForEachExtraBuilding(view_team(), [&](BUILDING* building) { shown.push_back(building); });
         if (!(modifiers & 8)) {
+            IGI_UnitGroupClear(group);
+            building_groups[group].clear();
+        }
+        for (auto* building : shown) {
+            leave_other_building_groups(group, building);
+            auto& buildings = building_groups[group];
+            if (std::none_of(buildings.begin(), buildings.end(), [&](BUILD_ID& handle) { return building_group_member(handle) == building; })) {
+                BUILD_ID handle{};
+                BuildId_Setup(&handle, building);
+                buildings.push_back(handle);
+            }
+        }
+        ITERATOR added{};
+        Iterate_UnitInitList(&added, &selected_units());
+        while (auto* unit = Iterate_UnitNextList(&added))
+            if (!Units_ListFind(&list, unit->id)) group_add(group, unit);
+        {
+            // A unit belongs to one group: added units leave their old groups.
             for (int i = 0; i < 10; ++i) {
                 if (i == group || Units_ListEmpty(&unit_groups()[i])) continue;
                 ITERATOR iterator{};
@@ -3013,9 +3430,11 @@ void apply_unit_group(int group, int modifiers) {
         return;
     }
     if (Units_ListEmpty(&list)) return;
+    clear_building();
     Units_ListClear(&selected_units());
     Units_ListAppendList(&selected_units(), &list);
     Units_ListValidateTeamOnMap(&selected_units(), view_team());
+    recall_group_buildings(group);
     recache_selection();
     IGI_SelUnitsRefreshInfo();
     if (const auto* unit = first_selected_unit()) {
@@ -3180,6 +3599,34 @@ void keyboard_debug_input() {
 
 } // namespace
 
+namespace {
+// Advanced: hold position for the selected units (H key and the top bar button).
+bool hold_selected_units() {
+    if (!adv::SinglePlayer() || !first_selected_unit()) return false;
+    adv::Hold_Request(view_team());
+    click_command_sound();
+    Orders_QueueStop(view_team(), &selected_units());
+    set_action(0);
+    return true;
+}
+
+// Advanced: opening the help pauses a single-player game; closing restores it
+// and redraws the panels the help covered.
+void set_help_open(bool open) {
+    static std::int8_t paused_before = 0;
+    auto& paused = reinterpret_cast<std::int8_t&>(::dk::tactics_run_options.paused);
+    if (open == adv::Help_IsOpen()) return;
+    adv::Help_SetOpen(open);
+    if (open) {
+        paused_before = paused;
+        if (!multiplayer()) paused = 1;
+        return;
+    }
+    if (!multiplayer()) paused = paused_before;
+    IGI_AdvRedrawAll();
+}
+} // namespace
+
 void IGI_ProcessKeyboardEvents() {
     if (Key_Pressed(0x1D) && Key_Pressed(0x2A)) {
         keyboard_debug_input();
@@ -3192,7 +3639,11 @@ void IGI_ProcessKeyboardEvents() {
     }
     switch (scan) {
     case 1:
-        if (zone_enabled(4)) change_enabled(4, 0);
+        // Advanced: Esc answers "no" to an open confirm box.
+        if (zone_enabled(17)) {
+            change_enabled(17, 0);
+            if (const auto callback = ::dk::igi_dialogs.confirm_action) callback(0);
+        } else if (zone_enabled(4)) change_enabled(4, 0);
         else IGI_SimulateMouseEvent(0x22, 0x200, 1);
         break;
     case 0xE:
@@ -3216,11 +3667,14 @@ void IGI_ProcessKeyboardEvents() {
         }
         break;
     case 0x10:
+        // Advanced: the confirm boxes say what they do, with the text of the
+        // in-game menu's own buttons, and Ctrl+Q quits to Windows (stock: the
+        // map editor, which this build does not start from a game).
         if (click_modifiers() & 3) {
-            IGI_Quit(0, 1, nullptr);
+            IGI_Quit(0, 1, igi_zones()[0x57].caption);
             std_message(35);
         } else if (click_modifiers() & 4) {
-            IGI_Quit(5, 1, nullptr);
+            IGI_Quit(6, 1, igi_zones()[0x58].caption);
             std_message(35);
         }
         break;
@@ -3245,11 +3699,32 @@ void IGI_ProcessKeyboardEvents() {
                 Orders_QueueRepairBuilding(view_team(), BuildId_Id(&first_selected_unit()->service_building));
             Orders_QueueRepairSelf(view_team(), &selected_units());
             click_command_sound();
-        } else if (auto* building = selected_building(); building && building->team == view_team())
+        } else if (auto* building = selected_building(); building && building->team == view_team()) {
             Orders_QueueRepairBuilding(view_team(), building->id);
-        else std_message(20);
+            adv::ForEachExtraBuilding(view_team(), [](BUILDING* other) {
+                if (other != selected_building()) Orders_QueueRepairBuilding(view_team(), other->id);
+            });
+        }
+        // Advanced: with nothing to repair selected, R picks the repair button.
+        else IGI_SimulateMouseEvent(0x19, 0x200, 1);
         break;
-    case 0x14: set_action(5); break;
+    // Advanced: T is the power button (stock: rotate), Y the sell button.
+    case 0x14: case 0x15:
+        // Advanced: with several own buildings selected, T toggles power and Y sells
+        // (or cancels, for one still being built) all of them at once.
+        if (auto* building = selected_building(); building && building->team == view_team() &&
+            !adv::g_extra_buildings.empty()) {
+            const bool power = scan == 0x14;
+            for_each_selected_building([power] {
+                auto* each = selected_building();
+                if (power) Orders_QueuePowerToggle(view_team(), each->id);
+                else if (each->category == 2 || each->category == 7) Orders_QueueCancelBuilding(view_team(), each->id);
+                else Orders_QueueSellBuilding(view_team(), each->id);
+            });
+            break;
+        }
+        IGI_SimulateMouseEvent(scan == 0x14 ? 0x18 : 0x17, 0x200, 1);
+        break;
     case 0x16: IGI_SimulateMouseEvent(0x2B, 0x200, 0); break;
     case 0x17:
         if (first_selected_unit()) {
@@ -3263,14 +3738,16 @@ void IGI_ProcessKeyboardEvents() {
         }
         break;
     case 0x18:
-        if (::dk::igi_shared.mfd_mode == 2) ::dk::igi_build_panel.advanced_orders = !::dk::igi_build_panel.advanced_orders;
+        if (::dk::igi_shared.mfd_mode == 2 && adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) != 1)
+            ::dk::igi_build_panel.advanced_orders = !::dk::igi_build_panel.advanced_orders;
         IGI_SimulateMouseEvent(0x1F, 0x200, 1);
         break;
     case 0x19:
         if (!::dk::g_latin_fonts && (click_modifiers() & 3))
             keyboard_toggle_pause(original_data::str_005F9FC4, ::dk::tactics_run_options.paused == 0);
         else {
-            if (::dk::igi_shared.mfd_mode == 3) ::dk::igi_trail_panel.advanced = !::dk::igi_trail_panel.advanced;
+            if (::dk::igi_shared.mfd_mode == 3 && adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) != 1)
+                ::dk::igi_trail_panel.advanced = !::dk::igi_trail_panel.advanced;
             IGI_SimulateMouseEvent(0x20, 0x200, 1);
         }
         break;
@@ -3294,7 +3771,38 @@ void IGI_ProcessKeyboardEvents() {
         else std_message(96);
         break;
     case 0x21: set_action(2); break;
+    case 0x22:
+        // Advanced: G sets the rally point of the selected factories (then click the
+        // map); Shift+G puts it back at the factory door.
+        // Factories (0x40), repair bays (0x08 / 0x80 aircraft) and the like (0x10 / 0x20):
+        // every selected one gets the point.
+        if (auto* building = selected_building(); building && building->team == view_team() &&
+            (building->type->flags & 0xF8U)) {
+            ::dk::IGI_SetShowBuildingExitPoint(true);
+            if (click_modifiers() & 3) {
+                for_each_selected_building([] {
+                    auto* each = selected_building();
+                    if (!(each->type->flags & 0x40U)) return; // only factories go back to their door
+                    const unsigned bay = each->type->bay;
+                    const int bx = static_cast<int>((bay & 15U) ^ 8U) - 8, by = static_cast<int>(((bay >> 4) & 15U) ^ 8U) - 8;
+                    Orders_QueueSetBldDest(view_team(), each->id, each->tile_x + bx, each->tile_y + by);
+                });
+            } else set_action(14);
+        }
+        break;
+    case 0x2C:
+        // Advanced: Z jumps to the saved view and Ctrl+Z saves it (as Ctrl+H / H).
+        if (click_modifiers() & 4) {
+            ::dk::igi_quick_bookmark_x = ::dk::view_pixel_origin.x;
+            ::dk::igi_quick_bookmark_y = ::dk::view_pixel_origin.y;
+        }
+        Map_JumpScroll(::dk::igi_quick_bookmark_x, ::dk::igi_quick_bookmark_y);
+        constrain_minimap_frame(true);
+        break;
     case 0x23:
+        // Advanced (single player): H with units selected holds position;
+        // Ctrl+H still stores the bookmark and H with nothing selected jumps to it.
+        if (!(click_modifiers() & 0x0C) && hold_selected_units()) break;
         if (click_modifiers() & 4) {
             ::dk::igi_quick_bookmark_x = ::dk::view_pixel_origin.x;
             ::dk::igi_quick_bookmark_y = ::dk::view_pixel_origin.y;
@@ -3316,6 +3824,10 @@ void IGI_ProcessKeyboardEvents() {
     case 0x37: Sound_StopCD(); break;
     case 0x39: keyboard_jump_to_blip(); break;
     case 0x3B:
+        if (!(click_modifiers() & 3)) { // Advanced: F1 = help screen; Shift+F1 = the original help file
+            set_help_open(true);
+            break;
+        }
         if (idle()) {
             char filename[256]{};
             Utils_MakeFN(filename, ::dk::tactics_save_state.messages_directory, original_data::str_005F9FEC, original_data::str_005F9FE8,
@@ -3354,8 +3866,10 @@ void IGI_ProcessKeyboardEvents() {
     case 0x58: Video_Set_Brightness_Level(wrapped_difference(Video_Get_Brightness_Level(), -1)); break;
     case 0xB7: IGI_ScreenShot(0); break;
     case 0xC7: case 0xCF:
-        if (auto* building = selected_building(); building && building->team == view_team())
+        if (auto* building = selected_building(); building && building->team == view_team()) {
+            ::dk::IGI_SetShowBuildingExitPoint(true); // Advanced: show the marker while setting it
             set_action(scan == 0xC7 ? 14 : 15);
+        }
         break;
     }
 }
@@ -3393,6 +3907,33 @@ void IGI_ProcessOneEvent(const INPUT_EVENT* event) {
         ::dk::igi_input.click_map_x = x;
         ::dk::igi_input.click_map_y = y;
         if (::dk::igi_shared.mfd_mode == 3) ::dk::igi_input.clicked_waypoint = ::dk::igi_hover.waypoint;
+    }
+    // Advanced: the F1 help screen takes every key and click; any of them closes it,
+    // and the release of the closing click is swallowed too.
+    static bool swallow_release = false;
+    if (adv::Help_IsOpen()) {
+        const int flags = mouse_event_flags();
+        if (flags == 0x80 || flags == 0x20 || flags == 0x40) {
+            set_help_open(false);
+            swallow_release = flags != 0x80;
+        }
+        return;
+    }
+    if (swallow_release && (mouse_event_flags() == 0x200 || mouse_event_flags() == 0x400)) {
+        swallow_release = false;
+        return;
+    }
+    // Advanced: the help and hold buttons drawn on the top bar.
+    if (!::dk::igi_shared.popup && (mouse_event_flags() == 0x40 || mouse_event_flags() == 0x20)) {
+        if (const int which = IGI_AdvTopBarButtonAt(::dk::igi_input.event_x, ::dk::igi_input.event_y)) {
+            if (mouse_event_flags() == 0x40 && which == 1) {
+                set_help_open(true); // the open help swallows this click's release itself
+                return;
+            }
+            if (mouse_event_flags() == 0x40) hold_selected_units();
+            swallow_release = true;
+            return;
+        }
     }
     if (const int capture = ::dk::igi_shared.popup) IGI_DoZoneOperation(capture, 2);
     else if (mouse_event_flags() == 0x80) IGI_ProcessKeyboardEvents();
@@ -5074,10 +5615,13 @@ void IGI_ZHandlerBUPGDN(int event) {
 }
 
 void IGI_ZHandlerORBASI(int event) {
+    // Advanced: the merged orders tab has no Basic/Advanced bar.
+    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
     advanced_panel(event, igi_build_panel.advanced_orders, 0);
 }
 
 void IGI_ZHandlerORADVA(int event) {
+    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
     advanced_panel(event, igi_build_panel.advanced_orders, 1);
 }
 
@@ -5100,10 +5644,13 @@ void IGI_ZHandlerORSETD(int event) {
 }
 
 void IGI_ZHandlerTRBASI(int event) {
+    // Advanced: the merged trail tab has no Basic/Advanced bar.
+    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
     advanced_panel(event, ::dk::igi_trail_panel.advanced, 0);
 }
 
 void IGI_ZHandlerTRADVA(int event) {
+    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
     advanced_panel(event, ::dk::igi_trail_panel.advanced, 1);
 }
 

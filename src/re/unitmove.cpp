@@ -1,4 +1,5 @@
 #include "unitmove.h"
+#include "adv_gameplay.h"
 #include "dk_data.h"
 #include "build.h"
 #include "buildid.h"
@@ -38,6 +39,20 @@
 
 namespace dk {
 namespace {
+
+// Stock units wait until the hull faces the next step exactly. Advanced, in
+// single player: infantry move off at once and turn on the way; vehicles move
+// off once the hull is within kTurnGoAngle and keep turning while they drive.
+bool ready_to_move_off(UNIT* unit) {
+    PART* part = unit->primary_part;
+    if (!adv::SinglePlayer() || !part) return ::dk::Parts_RotatingIsLarks(part) != 0;
+    if (part->active.mode != 3) return false;
+    if (unit->type && (unit->type->flags & 0x400U)) return true; // IsHuman
+    std::uint32_t difference = (part->angle - part->active.target_angle) & 0xFFFFFFu;
+    if (difference >= 0x800000u) difference = (0u - difference) & 0xFFFFFFu;
+    return difference <= adv::kTurnGoAngle;
+}
+
 
 struct MovementState {
     int& mode;
@@ -154,7 +169,8 @@ void stop_part(PART* part) { ::dk::Parts_OrderStop(part); }
 void update_render(UNIT* unit) { ::dk::Units_UpdateRenderInfo(unit); }
 void wait_for_obstacle(UNIT* unit) {
     unit->movement_order = 2;
-    unit->movement_deadline = timer_cycles() + 100U;
+    // Advanced: the player's units give up waiting sooner and look for another way.
+    unit->movement_deadline = timer_cycles() + (adv::PlayerTeam(unit->team) ? adv::kBlockedWait : 100U);
 }
 
 void order_fire(UNIT* unit, TARGET* target, bool once) {
@@ -640,7 +656,7 @@ void Units_ProcessOrderState(UNIT* unit) {
         break;
     case 1: {
         if (!hovers(unit) && !part_available(unit->primary_part) &&
-            !::dk::Parts_RotatingIsLarks(unit->primary_part) && !flies(unit)) break;
+            !ready_to_move_off(unit) && !flies(unit)) break;
         if (movement.path_remainder && movement.path_remainder < 100) {
             Units_UpdateUnitPosition(unit);
             advance_progress(movement);
@@ -695,10 +711,22 @@ void Units_ProcessOrderState(UNIT* unit) {
             obstacle = occupant_at(unit->map_level, x, y);
             if (obstacle) {
                 const auto other = movement_state(obstacle);
+                // Advanced, for the player's units in single player: a unit blocked by
+                // others looks for another way round instead of giving up, unless the
+                // blocked step is its destination (then it stops next to it).
+                const bool reroute = adv::PlayerTeam(unit->team) &&
+                    (x != movement.destination_x || y != movement.destination_y);
                 if (!other.order) {
-                    if (!other.standing_order) stop_wait = Pathsrch_TellUnitToMove(obstacle, 0) == 0;
-                    else if (movement.destination_x != obstacle->tile_x || movement.destination_y != obstacle->tile_y) {
+                    if (!other.standing_order) {
+                        stop_wait = Pathsrch_TellUnitToMove(obstacle, 0) == 0;
+                        if (stop_wait && reroute) {
+                            stop_wait = false;
+                            has_path = false;
+                        }
+                    } else if (movement.destination_x != obstacle->tile_x || movement.destination_y != obstacle->tile_y) {
                         has_path = false;
+                    } else if (adv::PlayerTeam(unit->team)) {
+                        stop_wait = true; // its destination is taken for good: stop here
                     }
                 } else if (unit->type->transport_count) {
                     movement.deadline = timer_cycles() + 2U;
@@ -706,6 +734,11 @@ void Units_ProcessOrderState(UNIT* unit) {
                     int other_x{}, other_y{};
                     stop_wait = Path_Peek(&other.path, &other_x, &other_y, 0) &&
                         other_x == unit->tile_x && other_y == unit->tile_y;
+                    if (stop_wait && reroute) {
+                        // Head on: the unit with the lower id steps round, the other waits.
+                        stop_wait = false;
+                        if (unit->id < obstacle->id) has_path = false;
+                    }
                     if (!stop_wait && std::bit_cast<int>(movement.deadline) <=
                         std::bit_cast<int>(std::uint32_t(timer_cycles()))) has_path = false;
                 }
@@ -844,7 +877,7 @@ int Units_SetupRotation(UNIT* unit) {
     }
     movement.next_orientation = static_cast<std::uint8_t>(Units_GetVectorDir(unit->tile_x, unit->tile_y, x, y) * 32);
     ::dk::Parts_OrderMoveAndRotate(unit->primary_part, movement.next_orientation);
-    return hovers(unit) || ::dk::Parts_RotatingIsLarks(unit->primary_part) || flies(unit);
+    return hovers(unit) || ready_to_move_off(unit) || flies(unit);
 }
 
 void Units_StopAtTile(UNIT* unit) {
@@ -1067,9 +1100,14 @@ void Units_AvoidObstacle(UNIT* unit, int x, int y) {
             wait();
             return;
         }
-        if ((other.order == 1 || other.order == 2) && Path_Peek(&other.path, &next_x, &next_y, 0) &&
+        // Advanced: the player's units wait only for a unit that is really stepping
+        // away (and not long); one that is itself stuck waiting is gone round at once.
+        const bool player = adv::PlayerTeam(unit->team);
+        if ((player ? other.order == 1 : (other.order == 1 || other.order == 2)) &&
+            Path_Peek(&other.path, &next_x, &next_y, 0) &&
             (next_x != unit->tile_x || next_y != unit->tile_y)) {
             wait();
+            if (player) movement.deadline = timer_cycles() + adv::kBlockedWaitForMover;
             return;
         }
     }

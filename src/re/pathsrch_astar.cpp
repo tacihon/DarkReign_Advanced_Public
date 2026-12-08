@@ -1,4 +1,5 @@
 #include "pathsrch_astar.h"
+#include "adv_gameplay.h"
 #include "debug.h"
 #include "display.h"
 #include "error.h"
@@ -127,7 +128,11 @@ bool allows_step(UNIT* unit, Point from, Point to) {
     }
     const auto group = occupant->movement_words[0];
     if (group && group == unit->movement_words[0]) {
-        return true;
+        // Advanced: for the player's units a group mate that has stopped (arrived, firing
+        // or itself stuck waiting) is in the way like anyone else, so the new path goes
+        // round it instead of straight back into the jam.
+        const bool stopped = occupant->movement_order != 3; // 3: still waiting for its own path
+        if (!(stopped && adv::PlayerTeam(unit->team))) return true;
     }
     auto& order = unit->current_order;
     if (order.kind == 1 && order.data.attack.target.kind == 2) {

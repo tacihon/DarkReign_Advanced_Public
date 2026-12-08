@@ -37,6 +37,8 @@ void Video_ServicePendingPresent();
 // Pumps SDL3 events on the main thread. Returns false when quit was requested.
 // Calls on_focus_change(focused) whenever focus is gained/lost or window is minimized/restored.
 bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused));
+// Advanced: the game window's native handle (HWND on Windows), or nullptr.
+void* Video_NativeWindow();
 #ifdef DARKREIGN_PORTMASTER
 void Video_SetControllerEventCallback(void (*callback)(const SDL_Event&));
 #endif

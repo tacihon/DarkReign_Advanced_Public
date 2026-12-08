@@ -10,6 +10,9 @@ struct Config {
     bool borderless = false;
     int scale = 1;                  // Initial window size multiplier and gameplay resolution divisor (1..4)
     bool linear_filter = false;     // Default: crisp nearest-neighbor scaling
+    int filter = -1;                // 0..4 from --nearest/--linear/--filter=N; -1 = dkreign_Advanced.ini
+    bool mode_given = false;        // --fullscreen/--windowed/--borderless on the command line
+    bool scale_given = false;       // --scale=N on the command line
     bool no_mouse_capture = false;
 };
 
@@ -36,25 +39,39 @@ inline void SetConfig(const Config& config) noexcept { detail::active_config = c
         if (token == "--fullscreen") {
             config.fullscreen = true;
             config.borderless = false;
+            config.mode_given = true;
             return true;
         }
         if (token == "--windowed") {
             config.fullscreen = false;
             config.borderless = false;
+            config.mode_given = true;
             return true;
         }
         if (token == "--borderless") {
             config.borderless = true;
             config.fullscreen = false;
+            config.mode_given = true;
             return true;
         }
         if (token == "--linear") {
             config.linear_filter = true;
+            config.filter = 1;
             return true;
         }
         if (token == "--nearest") {
             config.linear_filter = false;
+            config.filter = 0;
             return true;
+        }
+        constexpr std::string_view filter_prefix = "--filter=";
+        if (token.size() == filter_prefix.size() + 1 && token.starts_with(filter_prefix)) {
+            const char digit = token.back();
+            if (digit >= '0' && digit <= '4') {
+                config.filter = digit - '0';
+                config.linear_filter = config.filter != 0;
+                return true;
+            }
         }
         if (token == "--no-mouse-capture") {
             config.no_mouse_capture = true;
@@ -65,6 +82,7 @@ inline void SetConfig(const Config& config) noexcept { detail::active_config = c
             const char digit = token.back();
             if (digit >= '1' && digit <= '4') {
                 config.scale = digit - '0';
+                config.scale_given = true;
                 return true;
             }
         }

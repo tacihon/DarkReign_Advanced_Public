@@ -1,13 +1,17 @@
 #include "shell.h"
+#include "adv_sidecar.h"
+#include "adv_settings.h"
+#include "timer.h"
 #include "dk_data.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include "dk_platform_posix.h"
 #include "sdl_input.h"
-#include <filesystem>
 #endif
 #include <cstdlib>
+#include <filesystem>
+#include <string>
 #ifdef _WIN32
 #include <mbstring.h>
 #endif
@@ -764,45 +768,43 @@ bool Shell_IsMainMenuTargetAllowed(int screen_id) noexcept {
 }
 #endif
 
+
+namespace {
+// Advanced: main menu edition buttons in the language chosen in the launcher
+// (Korean text uses the Korean pack's double-byte font codes).
+struct EditionLabels { const char* original; const char* expansion; const char* missing; };
+EditionLabels edition_labels() {
+    const auto language = adv::GetString("Game", "Language", "en");
+    if (language == "ko")
+        return {"\x8E""\xAE""\x89""\x85""\x90""\xA2""\x83""\xCB", "\x94""\xF0""\x8F""\xB2""\x93""\xD6",
+                "\x94""\xF0""\x8F""\xB2""\x93""\xD6"" \x84""\xDF""\x8F""\x99""\x92""\xF3""\x81""\x82"" \x8C""\x85""\x91""\xE8""\x87""\x82""\x8D""\xFD"" \x8F""\xA3""\x90""\xA2"" \x8D""\xD9""\x8C""\xF0""\x84""\xAB""\x84""\xB5""."};
+    if (language == "de") return {"Original", "Erweiterung", "Die Erweiterung ist nicht installiert."};
+    if (language == "fr") return {"Original", "Extension", "L'extension n'est pas install\xE9""e."};
+    if (language == "es") return {"Original", "Expansi\xF3""n", "La expansi\xF3""n no est\xE1"" instalada."};
+    if (language == "it") return {"Originale", "Espansione", "L'espansione non \xE8"" installata."};
+    if (language == "pt") return {"Original", "Expans\xE3""o", "A expans\xE3""o n\xE3""o est\xE1"" instalada."};
+    return {"Original", "Expansion", "Expansion data is not installed."};
+}
+} // namespace
+
+// Advanced: shell screen number of the Options screen (main menu button action too).
+constexpr RedwinWord kOptionsScreen = 38;
+
 std::intptr_t shellProcMain(REDWIN_WINDOW* window, unsigned message, RedwinWord a, RedwinWord b, RedwinWord c, RedwinWord d) {
     auto& cd_reason = cd_error_reason;
-    constexpr RedwinWord select_original = 243, select_expansion = 244;
-    static REDWIN_WINDOW* original_edition{};
-    static REDWIN_WINDOW* expansion_edition{};
-    const auto refresh_edition = [] {
-        const bool expansion_selected = expansion_edition && Tactics_ExpansionEditionSelected();
-        const auto update = [](REDWIN_WINDOW* label, bool selected) {
-            if (!label) return;
-            // Use the hover font at rest for the selected edition; keep the press effect.
-            redwinSendMsg(label, 0x70, 0, selected ? 11 : 10, UINT32_MAX, UINT32_MAX);
-        };
-        update(original_edition, !expansion_selected);
-        update(expansion_edition, expansion_selected);
-    };
     switch (message & 0xFFFFU) {
     case 1: {
         cd_reason = 0;
         const auto* title = lookup_shell_string(original_data::str_0060D64C);
         standalone_startup_stage(title);
         redwinInit(0x54455854U, window, 0x20, 320, 0, 0, 30, word(title), 13, 0, 0);
-        // Split the original Single Player row between the two editions.
-        const int edition_x = shell_layout[4];
-        const int edition_y = shell_layout[5];
-        constexpr int edition_width = 80, edition_height = 30;
-        const int expansion_x = edition_x + edition_width;
-        const bool expansion_installed = Tactics_ExpansionInstalled();
-        original_edition = shellButtonBlue(window, edition_x, edition_y, edition_width, edition_height, select_original, "Original Game");
-        expansion_edition = nullptr;
-        if (expansion_installed) {
-            expansion_edition = shellButtonBlue(window, expansion_x, edition_y, edition_width, edition_height, select_expansion, "Expansion");
-        } else {
-            redwinInit(0x54455854U, window, 0xA1, expansion_x, edition_y, edition_width, edition_height, word("Expansion"), 0, 0, 0);
-            redwinInit(0x54455854U, window, 0xA1, 320, 62, 0, 22, word("Expansion data is not installed."), 0, 0, 0);
-        }
-        refresh_edition();
         struct MainButton { const char* key; std::size_t position; int action; };
-        constexpr MainButton buttons[]{{original_data::str_0060D65C, 6, 10}, {original_data::str_0060D670, 8, 11},
-            {original_data::str_0060D680, 10, 12}, {original_data::str_0060D694, 12, 6}};
+        // Advanced: the edition (Original / Expansion) is chosen in the Single Player
+        // menu, so the main menu buttons move up one row.
+        constexpr MainButton buttons[]{{original_data::str_0060D65C, 4, 10}, {original_data::str_0060D670, 6, 11},
+            {original_data::str_0060D680, 8, 12}, {original_data::str_0060D694, 10, 6}};
+        // Advanced: the freed row holds Options (its own screen, see shellProcOptions).
+        shellButtonBlue(window, shell_layout[12], shell_layout[13], 160, 30, kOptionsScreen, lookup_shell_string("SS_OPTIONS"));
         for (const auto& btn : buttons) {
 #ifdef DARKREIGN_PORTMASTER
             const auto* label = btn.action == 6 ? "HANDHELD OPTIONS" : lookup_shell_string(btn.key);
@@ -825,10 +827,6 @@ std::intptr_t shellProcMain(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         shellButtonBlue(window, shell_layout[16] + (japanese ? 0 : 5), shell_layout[17], 80, 30, 240, down);
         const auto* quit = lookup_shell_string(original_data::str_0060D6F8);
         shellButtonBlue(window, shell_layout[18], shell_layout[19], 160, 30, 4, quit);
-        // Use the shell subtitle font in a centered, mouse-transparent text row.
-        redwinInit(0x54455854U, window, 0xA1, shell_layout[18] + 80 - window->width / 2,
-                   shell_layout[19] + 36, window->width, 22,
-                   word("reconstructed by DragDay7"), 0, 0, 0);
         const auto* second = lookup_shell_string(original_data::str_0060D700);
         shellButtonBlue(window, shell_layout[22], shell_layout[23], 160, 30, 242, second);
         const auto* first = lookup_shell_string(original_data::str_0060D708);
@@ -840,9 +838,6 @@ std::intptr_t shellProcMain(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         if (cd_reason) Shell_Single_Draw_CD(cd_reason);
         return result;
     }
-    case 2:
-        original_edition = expansion_edition = nullptr;
-        break;
     case 0x30:
 #ifdef DARKREIGN_PORTMASTER
         if (a == 6) {
@@ -851,16 +846,9 @@ std::intptr_t shellProcMain(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         }
 #endif
         switch (a) {
-        case select_original: case select_expansion: {
-            const bool expansion = a == select_expansion;
-            // Original may only be the fallback for a saved Expansion preference.
-            if (!expansion || (expansion_edition && !Tactics_ExpansionEditionSelected())) {
-                Tactics_SelectEdition(expansion);
-                Tactics_SelectCampaignRules(Tactics_ExpansionEditionSelected());
-                refresh_edition();
-            }
+        case kOptionsScreen:
+            window->data = kOptionsScreen;
             return 0;
-        }
         case 6: case 10: case 12:
             if (::dk::g_check_game_cd && Tactics_CDOk()) {
                 window->data = a;
@@ -887,17 +875,25 @@ std::intptr_t shellProcMain(REDWIN_WINDOW* window, unsigned message, RedwinWord 
 
 std::intptr_t shellProcSingle(REDWIN_WINDOW* window, unsigned message, RedwinWord a, RedwinWord b, RedwinWord c, RedwinWord d) {
     constexpr RedwinWord expansion_campaign = 18, original_campaign = 24;
+    // Advanced: both campaigns are offered here (the main menu no longer has the
+    // Original / Expansion choice); picking one selects that edition.
+    static char original_label[64]{};
     switch (message & 0xFFFFU) {
     case 1: {
-        const auto campaign = Tactics_ExpansionEditionSelected() ? expansion_campaign : original_campaign;
         const auto* title = lookup_shell_string(original_data::str_0060D714);
         redwinInit(0x54455854U, window, 0x20, 320, 0, 0, 30, word(title), 13, 0, 0);
+        std::snprintf(original_label, sizeof(original_label), "DARK REIGN %s", edition_labels().original);
+        const bool expansion_installed = Tactics_ExpansionInstalled();
         constexpr const char* keys[]{original_data::str_0060D730, original_data::str_0060D744, original_data::str_0060D758, original_data::str_0060D76C, original_data::str_0060D784};
         constexpr RedwinWord actions[]{expansion_campaign, original_campaign, 15, 16, 3};
         for (unsigned i = 0; i < 5; ++i) {
-            if ((actions[i] == expansion_campaign || actions[i] == original_campaign) && actions[i] != campaign) continue;
             const auto position = 24 + i * 2;
-            const auto* label = lookup_shell_string(keys[i]);
+            const char* label = actions[i] == original_campaign ? original_label : lookup_shell_string(keys[i]);
+            if (actions[i] == expansion_campaign && !expansion_installed) {
+                redwinInit(0x54455854U, window, 0xA1, shell_layout[position], shell_layout[position + 1], 160, 30,
+                           word(label), 0, 0, 0);
+                continue;
+            }
             auto* button = redwinInit(0x4254544EU, window, 0, shell_layout[position], shell_layout[position + 1],
                 160, 30, actions[i], 0, 0, 0);
             if (button) redwinInit(0x54455854U, button, 0xA3, 0, 0, 160, 30, word(label), 10, 11, 12);
@@ -910,13 +906,42 @@ std::intptr_t shellProcSingle(REDWIN_WINDOW* window, unsigned message, RedwinWor
         case 15: case 16:
             next = a;
             return 0;
-        case expansion_campaign: case original_campaign:
-            if ((a == expansion_campaign) == Tactics_ExpansionEditionSelected()) next = a;
+        case expansion_campaign: case original_campaign: {
+            const bool expansion = a == expansion_campaign;
+            if (expansion && !Tactics_ExpansionInstalled()) return 0;
+            Tactics_SelectEdition(expansion);
+            Tactics_SelectCampaignRules(Tactics_ExpansionEditionSelected());
+            if (expansion == Tactics_ExpansionEditionSelected()) next = a;
             return 0;
+        }
         default:
             return shellProcDIAL(window, message, a, b, c, d);
         }
     }
+    }
+    return shellProcDIAL(window, message, a, b, c, d);
+}
+
+// Advanced: Options screen - for now the Single Player menu background with its
+// title and a Previous Menu button at the bottom; the option controls come later.
+std::intptr_t shellProcOptions(REDWIN_WINDOW* window, unsigned message, RedwinWord a, RedwinWord b, RedwinWord c, RedwinWord d) {
+    constexpr RedwinWord back = 3;
+    switch (message & 0xFFFFU) {
+    case 1: {
+        const auto* title = lookup_shell_string("SS_OPTIONS");
+        redwinInit(0x54455854U, window, 0x20, 320, 0, 0, 30, word(title), 13, 0, 0);
+        const auto* label = lookup_shell_string(original_data::str_0060D784);
+        // Same place as the Single Player menu's Previous Menu button (on the same art).
+        auto* button = redwinInit(0x4254544EU, window, 0, shell_layout[32], shell_layout[33], 160, 30, back, 0, 0, 0);
+        if (button) redwinInit(0x54455854U, button, 0xA3, 0, 0, 160, 30, word(label), 10, 11, 12);
+        return 0;
+    }
+    case 0x30:
+        if (a == back) {
+            window->data = back;
+            return 0;
+        }
+        break;
     }
     return shellProcDIAL(window, message, a, b, c, d);
 }
@@ -1261,6 +1286,7 @@ std::intptr_t shellProcMissionOptions(REDWIN_WINDOW* window, unsigned message, R
 #else
                 ::DeleteFileA(filename);
 #endif
+                { std::error_code ignored; std::filesystem::remove(adv::Sidecar_Path(filename), ignored); } // Advanced: its sidecar
                 redwinSendMsg(list, 0x61, 0, 0, 0, 0);
                 populate({original_data::str_0060E0E0, original_data::str_0060E0E4, original_data::str_0060E0EC, original_data::str_0060E0F0});
                 clear_selection({original_data::str_0060E0F4, original_data::str_0060E0F8});
@@ -1691,7 +1717,9 @@ int Shell_Is_Fixed_Mission(const char* name) {
 int neutral_fixed_save(const char* name) {
     char filename[0x104]{};
     Utils_MakeFN(filename, ::dk::tactics_save_state.saves_directory, original_data::str_0060D7AC, original_data::str_0060D7A8, name, original_data::str_0060D7A4);
-    return Save_IsGameTypeAnyCampaign(filename, 0);
+    // Advanced (as 0.7.1): the Single Player load list also shows instant battle saves.
+    return Save_IsGameTypeAnyCampaign(filename, 0) || Save_IsGameTypeAnyCampaign(filename, 2) ||
+           Save_IsGameTypeAnyCampaign(filename, 3);
 }
 
 int Shell_Is_Custom_Mission(const char* name) {
@@ -1848,6 +1876,7 @@ std::intptr_t shellProcCustom(REDWIN_WINDOW* window, unsigned message, RedwinWor
 #else
                 ::DeleteFileA(filename);
 #endif
+                { std::error_code ignored; std::filesystem::remove(adv::Sidecar_Path(filename), ignored); } // Advanced: its sidecar
                 redwinSendMsg(saves, 0x61, 0, 0, 0, 0);
                 list_saves(original_data::str_0060D99C, original_data::str_0060D9A0, original_data::str_0060D9A8, original_data::str_0060D9AC);
                 *name = *filename = '\0';
@@ -1921,6 +1950,34 @@ void Shell_Options_Start_Editing(int* editing, const char* name, EDIT_ZONE* zone
     Shell_Load_Draw_Editing(zone);
 }
 
+namespace {
+// Advanced: renaming a save from the load/save dialog.
+const char* rename_label() {
+    const auto language = adv::GetString("Game", "Language", "en");
+    if (language == "ko") return "\x8F""\x99""\x88""\xFD"" \x8A""\xC3""\x81""\xC7";
+    if (language == "de") return "Umbenennen";
+    if (language == "fr") return "Renommer";
+    if (language == "es") return "Renombrar";
+    if (language == "it") return "Rinomina";
+    if (language == "pt") return "Renomear";
+    return "Rename";
+}
+char rename_from[0x104]{};
+bool renaming = false;
+
+void rename_save(const char* new_name) {
+    if (!*rename_from || !new_name || !*new_name) return;
+    char target[0x104]{};
+    Utils_MakeFN(target, ::dk::tactics_save_state.saves_directory, original_data::str_0060D9CC,
+                 original_data::str_0060D9C8, new_name, original_data::str_0060D9C0);
+    std::error_code error;
+    if (std::filesystem::exists(target, error) || std::filesystem::equivalent(rename_from, target, error)) return;
+    std::filesystem::rename(rename_from, target, error);
+    if (!error) std::filesystem::rename(adv::Sidecar_Path(rename_from), adv::Sidecar_Path(target), error);
+    *rename_from = '\0';
+}
+} // namespace
+
 std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord a, RedwinWord b, RedwinWord c, RedwinWord d) {
     auto& list = campaign_save_list;
     auto& selected = campaign_selected_list;
@@ -1960,6 +2017,12 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         if (shell_progress.previous_screen == 10) return false;
         return campaign_mode_word() != 0;
     };
+    const auto start_rename = [&] {
+        std::snprintf(rename_from, sizeof(rename_from), "%s", filename);
+        const auto stem = std::filesystem::path(filename).stem().string();
+        Shell_Options_Start_Editing(&editing, stem.c_str(), &zone, buffer, &minimum);
+        renaming = true;
+    };
     switch (message & 0xFFFFU) {
     case 1: {
         selected = nullptr;
@@ -1987,6 +2050,12 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         button(61, 5, original_data::str_0060DA80);
         button(65, 228, original_data::str_0060DA90);
         if (can_save_mission()) button(63, 227, original_data::str_0060DA9C);
+        else {
+            // Advanced: in the load-only dialog the Save button's place holds "Rename" (also F2).
+            const int width = shell_layout[0];
+            auto* child = redwinInit(0x4254544EU, window, 0, shell_layout[63], shell_layout[64], width, 30, 229, 0, 0, 0);
+            if (child) redwinInit(0x54455854U, child, 0xA3, 0, 0, width, 30, word(rename_label()), 10, 11, 12);
+        }
         list = redwinInit(0x4C424F58U, window, 0, shell_layout[67], shell_layout[68],
             shell_layout[69], shell_layout[70], 8, 0, 0, 0);
         refresh_list({original_data::str_0060DAAC, original_data::str_0060DAB0, original_data::str_0060DAB8, original_data::str_0060DABC});
@@ -2000,13 +2069,27 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         return result;
     }
     case 0x2C:
+        // Advanced: F2 renames the selected save (Enter keeps the new name).
+        if (!editing && static_cast<std::uint8_t>(b) == 0x3C && *filename && selected == list) {
+            start_rename();
+            return 0;
+        }
         if (editing) {
 #ifdef DARKREIGN_PORTMASTER
             if (static_cast<std::uint8_t>(b) == 1) {
                 editing = 0;
+                renaming = false;
                 return 0;
             }
 #endif
+            if (static_cast<std::uint8_t>(a) == 13 && renaming) {
+                rename_save(buffer + minimum);
+                editing = 0;
+                renaming = false;
+                reload_list({original_data::str_0060DB84, original_data::str_0060DB88, original_data::str_0060DB90, original_data::str_0060DB94});
+                clear_fields({original_data::str_0060DB98, original_data::str_0060DB9C, original_data::str_0060DBA0, original_data::str_0060DBA4, original_data::str_0060DBA8});
+                return 0;
+            }
             if (static_cast<std::uint8_t>(a) == 13) {
                 write();
                 reload_list({original_data::str_0060DB84, original_data::str_0060DB88, original_data::str_0060DB90, original_data::str_0060DB94});
@@ -2037,6 +2120,7 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
                 reload_list({original_data::str_0060DBD4, original_data::str_0060DBD8, original_data::str_0060DBE0, original_data::str_0060DBE4});
                 clear_fields({original_data::str_0060DBE8, original_data::str_0060DBEC, original_data::str_0060DBF0, original_data::str_0060DBF4, original_data::str_0060DBF8});
             } else {
+                renaming = false;
 #ifdef DARKREIGN_PORTMASTER
                 char suggested[8]{};
                 if (!(*filename && overwrite)) {
@@ -2054,6 +2138,10 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
             }
             return 0;
         }
+        if (a == 229) {
+            if (!editing && *filename && selected == list) start_rename();
+            return 0;
+        }
         if (a == 228) {
             if (*filename && selected == list) {
 #ifdef DARKREIGN_PORTMASTER
@@ -2061,6 +2149,7 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
 #else
                 ::DeleteFileA(filename);
 #endif
+                { std::error_code ignored; std::filesystem::remove(adv::Sidecar_Path(filename), ignored); } // Advanced: its sidecar
                 reload_list({original_data::str_0060DBAC, original_data::str_0060DBB0, original_data::str_0060DBB8, original_data::str_0060DBBC});
                 clear_fields({original_data::str_0060DBC0, original_data::str_0060DBC4, original_data::str_0060DBC8, original_data::str_0060DBCC, original_data::str_0060DBD0});
             }
@@ -2076,8 +2165,26 @@ std::intptr_t shellProcLoad(REDWIN_WINDOW* window, unsigned message, RedwinWord 
             *name = *filename = '\0';
             redwinSendMsg(item, 0x71, word(name), 0, 0, 0);
             Utils_MakeFN(filename, ::dk::tactics_save_state.saves_directory, original_data::str_0060DAC8, original_data::str_0060DAC4, name, original_data::str_0060DAC0);
+            // Advanced: a second click on the same save within 500 ms loads it.
+            static REDWIN_WINDOW* last_item = nullptr;
+            static std::uint32_t last_click = 0;
+            const auto now = Timer_get_ms();
+            const bool double_click = item == last_item && now - last_click <= 500;
+            last_item = double_click ? nullptr : item;
+            last_click = now;
+            if (double_click && !editing && *filename && !Save_ReadShellInfo(filename, info)) {
+                window->data = load_selected_save(window, filename, info);
+                return 0;
+            }
             if (Save_ReadShellInfo(filename, info)) {
                 clear_fields({original_data::str_0060DB70, original_data::str_0060DB74, original_data::str_0060DB78, original_data::str_0060DB7C, original_data::str_0060DB80});
+            } else if (Save_GameType() == 2 || Save_GameType() == 3) {
+                // Advanced: an instant battle save - its place is "Instant Battle", no campaign progress.
+                set_field(4, name);
+                set_field(0, "");
+                set_field(1, "");
+                set_field(2, "");
+                set_field(3, lookup_shell_string(original_data::str_0060D680));
             } else {
                 const auto format = &std::sprintf;
                 set_field(4, name);
@@ -2845,6 +2952,10 @@ void shellRun() {
             return;
         case 13:
             shell_progress.screen_next = 3;
+            break;
+        case kOptionsScreen:
+            window = dialog(original_data::str_0060EF08, shellProcOptions);
+            redwinPaletteRestoreTemp();
             break;
         case 14:
             window = dialog(original_data::str_0060EF10, Shell_Proc_Credits);

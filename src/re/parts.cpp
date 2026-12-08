@@ -1,4 +1,5 @@
 #include "parts.h"
+#include "adv_gameplay.h"
 #include "build.h"
 #include "buildid.h"
 #include "debug.h"
@@ -726,7 +727,12 @@ int Parts_RotateTowards(PART* part, unsigned target) {
     const auto& view = fields(part);
     const auto& type = fields(part->type);
     const bool forward = positive(target - view.angle);
-    unsigned angle = forward ? view.angle + type.rotation_speed : view.angle - type.rotation_speed;
+    unsigned speed = type.rotation_speed;
+    // Advanced: in single player, hulls and infantry bodies (no parent part)
+    // turn faster, so move orders do not wait for a slow turn on the spot.
+    if (!part->previous && adv::SinglePlayer())
+        speed = (std::min)(speed * adv::kTurnSpeedMultiplier, 0x7FFFFFu);
+    unsigned angle = forward ? view.angle + speed : view.angle - speed;
     if (positive(target - angle) != forward) angle = target;
     if (auto* previous = part->previous) {
         const int relative = signed_angle(angle - fields(previous).angle);

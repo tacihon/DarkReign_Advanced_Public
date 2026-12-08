@@ -1,4 +1,5 @@
 #include "sdl_input.h"
+#include "adv_controls.h"
 
 #include "key.h"
 #include "mouse.h"
@@ -148,9 +149,20 @@ void Input_HandleSdlEvent(const SDL_Event& event, int x, int y) {
                 Mouse_HandleMotion(dx, dy);
             }
             break;
+        case SDL_EVENT_MOUSE_WHEEL: {
+            // Advanced: wheel notches scroll the build list (consumed in the game loop).
+            int steps = event.wheel.integer_y;
+            if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) steps = -steps;
+            if (steps) adv::g_wheel_steps += steps;
+            break;
+        }
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (event.button.which != SDL_TOUCH_MOUSEID &&
+            if (event.button.which != SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_MIDDLE &&
+                adv::StarCraftControls())
+                Mouse_HandleMiddleButton(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN,
+                                         static_cast<Uint32>(SDL_NS_TO_MS(event.button.timestamp)), x, y);
+            else if (event.button.which != SDL_TOUCH_MOUSEID &&
                 (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT))
                 Mouse_HandleButton(event.button.button == SDL_BUTTON_LEFT, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN,
                                    static_cast<Uint32>(SDL_NS_TO_MS(event.button.timestamp)), x, y);

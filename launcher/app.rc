@@ -1,0 +1,40 @@
+1 ICON "launcher.ico"
+1 24 "app.manifest"
+200 RCDATA "data/langkeys.bin"
+201 RCDATA "data/lang_de.bin"
+202 RCDATA "data/lang_fr.bin"
+203 RCDATA "data/lang_es.bin"
+204 RCDATA "data/lang_it.bin"
+205 RCDATA "data/lang_pt.bin"
+206 RCDATA "data/lang_ko.bin"
+220 RCDATA "data/txt_manifest.bin"
+221 RCDATA "data/txt_de.bin"
+222 RCDATA "data/txt_fr.bin"
+223 RCDATA "data/txt_es.bin"
+224 RCDATA "data/txt_it.bin"
+225 RCDATA "data/txt_pt.bin"
+226 RCDATA "data/txt_ko.bin"
+230 RCDATA "data/font12.fnj"
+231 RCDATA "data/fontdigi.pcx"
+240 RCDATA "data/koart.bin"
+1 VERSIONINFO
+FILEVERSION 0,2,0,0
+PRODUCTVERSION 0,2,0,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041204B0"
+    BEGIN
+      VALUE "FileDescription", "Dark Reign Advanced Renewal Launcher"
+      VALUE "ProductName", "Dark Reign Advanced Renewal"
+      VALUE "FileVersion", "0.2"
+      VALUE "OriginalFilename", "DarkReign_Launcher.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x412, 1200
+  END
+END

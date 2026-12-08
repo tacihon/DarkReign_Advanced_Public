@@ -1,4 +1,12 @@
 #include "igidisp.h"
+#include "adv_rally.h"
+#include <unordered_map>
+#include "adv_settings.h"
+#include "adv_help.h"
+#include "adv_selection.h"
+#include "adv_attackmove.h"
+#include "unitproc.h"
+#include "parts.h"
 #ifdef DARKREIGN_PORTMASTER
 #include "handheld_input.h"
 #endif
@@ -631,7 +639,13 @@ void IGI_DisplayBorder(int left, int top, int right, int bottom, int mode) {
     tile(last_x, last_y, 72);
 }
 
+namespace { std::uint8_t nearest_colour(int r, int g, int b); }
+
 void IGI_SListDisplayText(int, int x, int y, char* string, void*, int, int selected, SListRect* clip) {
+    // Advanced: the selected row (save list, mission list, paths) gets a dark orange bar.
+    if (string && selected && clip && clip->width > 0)
+        Graph_BmpFilledBox(Backbuf_GetBackbuffer(), reinterpret_cast<const GRAPH_CLIP_RECT*>(clip), nullptr, clip->x, y,
+                           clip->width, 12, nearest_colour(120, 60, 24));
     if (string) Font_XPrint(add(x, 2), y, string, 0, selected == 0, ::dk::palette_remaps,
         reinterpret_cast<const GRAPH_CLIP_RECT*>(clip), nullptr);
 }
@@ -644,7 +658,17 @@ void IGI_SListDisplayUnit(int, int x, int y, char*, void* data, int, int, SListR
         const auto* palette = team_palette(local_team());
         const auto id = type->prerequisite_id;
         bool has_progress = false;
-        auto*& selected = ::dk::igi_shared.building;
+        // Advanced: with several buildings selected (say a barracks and a vehicle
+        // factory) every unit any of them can make is available, shown for that maker.
+        BUILDING* selected = ::dk::igi_shared.building;
+        if (::dk::igi_build_panel.mode != 2 && selected && selected->team == local_team() &&
+            !PREREQ_CanThisMakeThat(selected->type->prerequisite_id, id, selected->team)) {
+            BUILDING* maker = nullptr;
+            adv::ForEachExtraBuilding(local_team(), [&](BUILDING* other) {
+                if (!maker && PREREQ_CanThisMakeThat(other->type->prerequisite_id, id, other->team)) maker = other;
+            });
+            if (maker) selected = maker;
+        }
         if (::dk::igi_build_panel.mode == 2 && selected) {
             if (auto* builder = list_builder(selected)) draw_builder_plan(art, x, y, clip, id, builder, palette);
         } else {
@@ -1204,6 +1228,82 @@ void IGI_BuildingOnSmallMap(MINI_BUILDING* mini) {
     }
 }
 
+namespace {
+// Advanced: screen point just above a unit's selection box (same maths as
+// IGI_DoUnitBorder), for marks drawn over units.
+bool unit_head_point(UNIT* unit, int& x, int& y) {
+    if (!unit || !unit->primary_part || !unit->primary_part->element || !unit_on_screen(unit)) return false;
+    const auto* element = unit->primary_part->element;
+    const auto* sprite = Sortdisp_GetSprite(element);
+    int hotspot_x{}, hotspot_y{};
+    Sprite_Hotspot(sprite, 0, Sortdisp_GetFrame(element), Sortdisp_GetOrientation(element), &hotspot_x, &hotspot_y);
+    x = unit->pixel_x - tile_view_x() * 24 - ::dk::view_subtile_offset.x - hotspot_x + Sprite_XSize(sprite) / 2;
+    y = unit->pixel_y - tile_view_y() * 24 - ::dk::view_subtile_offset.y - hotspot_y + 28;
+    return true;
+}
+
+// A small shield (the user's hold icon) over units that hold position.
+#include "adv_holdmark.inc"
+void draw_icon(const std::uint32_t* pixels, int sheet_width, int frame_width, int height, int frame, int x, int y);
+
+void display_hold_marks() {
+    ITERATOR iterator{};
+    Iterate_UnitInit(&iterator, local_team(), 0, 6);
+    while (auto* unit = Iterate_UnitNext(&iterator)) {
+        int x{}, y{};
+        if (unit->current_order.kind == 18 && unit_head_point(unit, x, y)) {
+            // Advanced: the unit's mission (patrol / harass / search and destroy) over its head.
+            const auto mode = unit->current_order.data.words[0];
+            if (mode < 3) {
+                const char* name = igi_zones()[0x2F + mode].caption;
+                const int top = y - Font_Height(1) - (adv::Hold_Active(unit) ? kHoldMarkHeight + 5 : 2);
+                Font_XPrint(x - Font_Width(name, 1) / 2, top, name, 0, 1, (::dk::palette_remaps + 0x300),
+                            message_clip(), nullptr);
+            }
+        }
+        if (!adv::Hold_Active(unit) || !unit_head_point(unit, x, y)) continue;
+        // Keep off the top bar and the side panel (they are not redrawn every frame).
+        if (y - kHoldMarkHeight - 3 < 32 || x + kHoldMarkWidth / 2 >= Video_OffScreenXSize() - 192) continue;
+        // Frames 1-2-3-2, one cycle a second.
+        constexpr int kSequence[]{0, 1, 2, 1};
+        const int frame = kSequence[(Timer_get_ms() / 250U) % 4U];
+        draw_icon(kHoldMark, kHoldMarkWidth * kHoldMarkFrames, kHoldMarkWidth, kHoldMarkHeight, frame,
+                  x - kHoldMarkWidth / 2, y - kHoldMarkHeight - 3);
+    }
+}
+
+// Advanced: range circle for selected artillery (units that can fire indirectly).
+int artillery_range(UNIT* unit) {
+    if (!unit || unit->team != local_team()) return 0;
+    for (auto* part = unit->primary_part; part; part = part->next)
+        if (part->type && Parts_CanTypeFireIndirect(part->type)) return Units_UnitMaxWeaponRange(unit);
+    return 0;
+}
+
+void display_artillery_ranges() {
+    ITERATOR iterator{};
+    Iterate_UnitInitList(&iterator, &g_selected_units);
+    while (auto* unit = Iterate_UnitNextList(&iterator)) {
+        const int range = artillery_range(unit);
+        if (range <= 0) continue;
+        const int x = unit->pixel_x - tile_view_x() * 24 - ::dk::view_subtile_offset.x;
+        const int y = unit->pixel_y - tile_view_y() * 24 - ::dk::view_subtile_offset.y + 32;
+        Graph_BmpCircle(Backbuf_GetBackbuffer(), message_clip(), nullptr, x, y, range * 24 + 12, 92);
+    }
+}
+
+void display_artillery_ranges_on_minimap(int left, int top) {
+    ITERATOR iterator{};
+    Iterate_UnitInitList(&iterator, &g_selected_units);
+    while (auto* unit = Iterate_UnitNextList(&iterator)) {
+        const int range = artillery_range(unit);
+        if (range > 0)
+            Graph_BmpCircle(Backbuf_GetBackbuffer(), &::dk::igi_minimap_clip, nullptr, left + unit->tile_x,
+                            top + unit->tile_y, range, 92);
+    }
+}
+} // namespace
+
 void IGI_UpdateMiniMap() {
     auto* bitmap = &igi_minimap;
     if (Key_Pressed(0x2C)) {
@@ -1391,7 +1491,10 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
     if (!Build_OnScreen(building)) return;
     const auto* type = building->type;
     if (building->team == local_team()) {
-        color = building == ::dk::igi_shared.building ? 93 : 7;
+        // Advanced: buildings selected together with the primary one look selected too.
+        bool extra = false;
+        adv::ForEachExtraBuilding(local_team(), [&](BUILDING* other) { extra = extra || other == building; });
+        color = building == ::dk::igi_shared.building || extra ? 93 : 7;
     } else {
         switch (Team_GetRelation(local_team(), building->team)) {
         case 1: color = 22; break;
@@ -1411,6 +1514,23 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
     Sortdisp_GetExtent(building->overlays[0]->element, &world_x, &world_y, &right, &bottom);
     center_x = add(sub(building->overlays[0]->x_extent / 2, view_x()), world_x);
     top_y = add(sub(world_y, view_y()), 32);
+    if (building->team == local_team() && color == 93) {
+        // Advanced: a selected building gets the same white corner box as a selected unit.
+        const int box_left = sub(world_x, view_x()), box_top = add(sub(world_y, view_y()), 32);
+        const int box_right = add(box_left, building->overlays[0]->x_extent);
+        const int box_bottom = add(box_top, building->overlays[0]->y_extent);
+        const std::uint8_t corner = building == ::dk::igi_shared.building || !::dk::igi_shared.building ? 15 : 93;
+        const int arm_x = (std::min)(10, building->overlays[0]->x_extent / 4);
+        const int arm_y = (std::min)(10, building->overlays[0]->y_extent / 4);
+        line(box_left, box_top, add(box_left, arm_x), box_top, corner, message_clip());
+        line(box_left, box_top, box_left, add(box_top, arm_y), corner, message_clip());
+        line(box_right, box_top, sub(box_right, arm_x), box_top, corner, message_clip());
+        line(box_right, box_top, box_right, add(box_top, arm_y), corner, message_clip());
+        line(box_left, box_bottom, add(box_left, arm_x), box_bottom, corner, message_clip());
+        line(box_left, box_bottom, box_left, sub(box_bottom, arm_y), corner, message_clip());
+        line(box_right, box_bottom, sub(box_right, arm_x), box_bottom, corner, message_clip());
+        line(box_right, box_bottom, box_right, sub(box_bottom, arm_y), corner, message_clip());
+    }
     const auto hotspot = [building](int id) {
         const auto* element = building->overlays[0]->element;
         const int rotation = Sortdisp_GetOrientation(element);
@@ -1441,7 +1561,10 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
         const int x = center_x;
         Font_XPrint(sub(x, Font_Width(label, 1) / 2), y, label, 0, 1, ::dk::palette_remaps, clip, nullptr);
     };
-    if (hovered && ::dk::igi_hover.show_tooltip) {
+    // Advanced: an own factory that is producing shows only the product's name
+    // (display_production_labels), not its own name on top of it.
+    const bool producing = building->team == local_team() && building->category == 6 && building->product;
+    if (hovered && ::dk::igi_hover.show_tooltip && !producing) {
         if (building->team == local_team()) {
             format(label, original_data::str_005D1310, type->description,
                 building->primary_maker ? original_data::str_005D1304 : original_data::str_005D130C);
@@ -1460,6 +1583,15 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
     line(right_x, add(y, 2), add(add(center_x, bar_half_width), 1), add(y, 2), color, message_clip());
     line(left, add(y, 2), sub(left, 3), sub(y, 5), color, message_clip());
     line(right_x, add(y, 2), add(right_x, 3), sub(y, 5), color, message_clip());
+    if (building->team == local_team()) {
+        // Advanced: an own building shows its group number (M: several) like a unit.
+        const int group = IGI_AdvBuildingGroupOf(building);
+        char group_label[8]{};
+        if (group >= 0) format(group_label, original_data::str_005D12E8, (group + 1) % 10);
+        else if (group == -2) std::memcpy(group_label, original_data::str_005D12EC, 2);
+        if (*group_label)
+            Font_XPrint(add(right_x, 6), sub(y, 14), group_label, 0, 1, ::dk::palette_remaps, message_clip(), nullptr);
+    }
     int maximum = type->max_hp;
     const int badge_width = add(mul(bar_half_width, 2), 1);
     const int badge_left = sub(center_x, bar_half_width);
@@ -1512,8 +1644,7 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
         case 5: status = ::dk::igi_localized_labels[32]; break;
         case 6:
             format_status = false;
-            format(label, original_data::str_005D1320, building->product->description);
-            if (building->production_paused) std::memcpy(label + std::strlen(label), original_data::str_005D1324, 10);
+            *label = '\0'; // Advanced: drawn by display_production_labels for every producing factory
             break;
         case 7: status = ::dk::igi_localized_labels[29]; break;
         case 8: status = ::dk::igi_localized_labels[30]; progress = false; break;
@@ -1613,6 +1744,8 @@ void IGI_DisplayMiniMap() {
         const auto* draft = &g_editing_trail;
         if (Trail_PeekFirst(draft, nullptr, nullptr, nullptr, nullptr)) IGI_DisplayTrailOnMiniMap(draft, 2);
     }
+    if (minimap_available(teams()[local_team()]))
+        display_artillery_ranges_on_minimap(sub(minimap_screen_x(), origin_x), sub(minimap_left(), origin_y));
     const int y = add(sub(minimap_left(), origin_y), tile_view_y());
     const int x = add(sub(minimap_screen_x(), origin_x), tile_view_x());
     const int camera_w = std::min(Map_ViewTileXSize(), (Map_ViewPixelXSize() + 23) / 24);
@@ -1683,6 +1816,50 @@ void IGI_DispMfdBtn(int index) {
     copy(&graphics()[3], zone.left, zone.top, source_x, source_y, 64, 32);
     zone.update = 0;
 }
+
+namespace {
+std::uint8_t nearest_colour(int r, int g, int b);
+
+// Advanced: Korean behaviour (Low/Medium/High) buttons drawn by the user - the
+// pixels that differ from ORLMH.BMP (0.7.1's lmh_kr.h), written into the loaded
+// button art in the current palette's colours when the game language is Korean.
+#include "adv_lmh_kr.inc"
+void apply_korean_behaviour_buttons() {
+    static const bool korean = adv::GetString("Game", "Language", "en") == "ko";
+    if (!korean) return;
+    auto& art = graphics()[25];
+    if (!art.pixels || art.width != 270 || art.height != 22) return;
+    static const std::uint8_t* patched = nullptr;
+    static std::uint32_t palette_sum = 0;
+    std::uint8_t palette[768];
+    Graph_PaletteGet(palette, 0, 256);
+    std::uint32_t sum = 0;
+    for (const auto value : palette) sum = sum * 31U + value;
+    if (patched == art.pixels && sum == palette_sum) return;
+    patched = art.pixels;
+    palette_sum = sum;
+    for (const auto& pixel : g_lmhkr)
+        if (pixel.off < 270 * 22) art.pixels[pixel.off] = nearest_colour(pixel.r, pixel.g, pixel.b);
+}
+// Advanced: an orange copy of any palette colour (same brightness), for
+// behaviour buttons a mission has fixed. Remap tables must be 256-byte aligned.
+const std::uint8_t* orange_remap() {
+    alignas(256) static std::uint8_t table[256]{};
+    static std::uint32_t palette_sum = 1;
+    std::uint8_t palette[768];
+    Graph_PaletteGet(palette, 0, 256);
+    std::uint32_t sum = 0;
+    for (const auto value : palette) sum = sum * 31U + value;
+    if (sum != palette_sum) {
+        palette_sum = sum;
+        for (int i = 0; i < 256; ++i) {
+            const int lum = (palette[i * 3] * 30 + palette[i * 3 + 1] * 59 + palette[i * 3 + 2] * 11) * 4 / 100;
+            table[i] = i == 0 ? 0 : nearest_colour((std::min)(255, lum * 13 / 10), lum * 3 / 4, lum / 5);
+        }
+    }
+    return table;
+}
+} // namespace
 
 void IGI_DispMiscZone(int index) {
     auto& zone = igi_zones()[index];
@@ -1817,18 +1994,40 @@ void IGI_DispMiscZone(int index) {
         break;
     }
     case 53: case 54: case 55: {
-        int selected{};
-        if (index == 53) {
-            selected = ::dk::igi_selection_summary.tenacity;
-            if (selected != 3) selected = sub(2, selected);
-        } else {
-            selected = index == 54 ? ::dk::igi_selection_summary.preservation : ::dk::igi_selection_summary.autonomy;
+        // Advanced: zone 55 is pursuit (behaviour 0), 54 independence (1) and 53 damage
+        // tolerance (2, drawn high-to-low). A unit on a mission (scout, harass, search and
+        // destroy) shows the values the mission runs with instead of nothing lit.
+        const int slot = index == 55 ? 0 : index == 54 ? 1 : 2;
+        int selected = -1;
+        {
+            ITERATOR units{};
+            Iterate_UnitInitList(&units, &g_selected_units);
+            while (auto* unit = Iterate_UnitNextList(&units)) {
+                const int value = static_cast<int>(unit->current_order.kind == 18 ? unit->behavior[slot]
+                                                                                 : unit->default_behavior[slot]);
+                if (selected == -1) selected = value;
+                else if (selected != value) selected = 3;
+            }
         }
+        if (selected < 0 || selected > 2) selected = 3;
+        else if (index == 53) selected = sub(2, selected);
+        apply_korean_behaviour_buttons();
+        // Advanced: a mission fixes pursuit and independence - their chosen value is
+        // shown in orange (damage tolerance stays changeable, in the usual colour).
+        const auto* leader = ::dk::igi_shared.first_unit;
+        const bool fixed = leader && leader->current_order.kind == 18 && (index == 55 || index == 54);
         for (int i = 0; i < 3; ++i) {
-            int source_x = 0;
-            if (selected == i) source_x = 180;
+            // Each of Low / Medium / High has its own 30 px picture in the strip:
+            // normal at i*30, hover at 90 + i*30, chosen (or pressed) at 180 + i*30.
+            int source_x = i * 30;
+            if (selected == i) source_x = 180 + i * 30;
             else if (index == hover_zone() && sub(mouse_x(), zone.left) / 30 == i) {
                 source_x = i * 30 + ((mouse_buttons() & 1U) ? 180 : 90);
+            }
+            if (fixed && selected == i) {
+                Graph_BmpCopyXlate(Backbuf_GetBackbuffer(), nullptr, nullptr, zone.left + i * 30, zone.top, &graphics()[25],
+                                   source_x, 0, 30, 22, orange_remap());
+                continue;
             }
             copy(&graphics()[25], zone.left + i * 30, zone.top, source_x, 0, 30, 22);
         }
@@ -1861,7 +2060,15 @@ void IGI_DispMiscZone(int index) {
 
 void IGI_DispToolTip(int index) {
     if (index >= 23 && index <= 29) {
-        IGI_ButtonBarTip(index, (&::dk::igi_localized_labels[17])[index - 23]);
+        // Advanced: the top-bar buttons name their hotkey.
+        static constexpr const char* keys[]{"Y", "T", "R", nullptr, "A", "Shift+A", "S"};
+        const char* label = (&::dk::igi_localized_labels[17])[index - 23];
+        if (const char* key = keys[index - 23]; key && label) {
+            static char with_key[0x100];
+            std::snprintf(with_key, sizeof(with_key), "%s (%s)", label, key);
+            label = with_key;
+        }
+        IGI_ButtonBarTip(index, label);
         return;
     }
     const auto format = &std::sprintf;
@@ -2078,24 +2285,19 @@ void display_building_exit_point(const BUILDING* building) {
     const int by = IGI_MapToScreenY((building->tile_y + bay_offset(4)) * 24 + 12);
     const int rx = IGI_MapToScreenX(tile.x * 24 + 12);
     const int ry = IGI_MapToScreenY(tile.y * 24 + 12);
+    // Advanced: the 0.x patch's marker - a dashed orange line flowing towards a
+    // fluttering yellow flag (adv_rally.cpp), kept inside the battle view.
     auto* bitmap = Backbuf_GetBackbuffer();
+    if (!bitmap || !bitmap->pixels) return;
+    std::uint8_t palette[768];
+    Graph_PaletteGet(palette, 0, 256);
+    for (auto& value : palette) value = static_cast<std::uint8_t>(value << 2);
+    adv::rm_set_palette(palette, 3, nullptr);
     const auto* clip = message_clip();
-    constexpr int dash = 3, stride = 9;
-    const int dx = rx - bx, dy = ry - by;
-    const double distance = std::hypot(dx, dy);
-    const double end_distance = distance - 7.0;
-    if (end_distance > 1.0) {
-        const auto offset = [distance](int delta, double along) {
-            return static_cast<int>(std::lround(delta * along / distance));
-        };
-        for (double start = 0.0; start <= end_distance; start += stride) {
-            const double end = (std::min)(start + dash - 1, end_distance);
-            Graph_BmpLine(bitmap, clip, nullptr, bx + offset(dx, start), by + offset(dy, start),
-                          bx + offset(dx, end), by + offset(dy, end), 93);
-        }
-    }
-    Graph_BmpHollowBox(bitmap, clip, nullptr, rx - 6, ry - 6, 12, 12, 0);
-    Graph_BmpFilledBox(bitmap, clip, nullptr, rx - 5, ry - 5, 10, 10, 138);
+    adv::RmSurf surface{bitmap->pixels, bitmap->width, (std::max)(clip->x, 0), (std::max)(clip->y, 32),
+                        (std::min)({clip->x + clip->width, bitmap->width, Video_OffScreenXSize() - 192}),
+                        (std::min)(clip->y + clip->height, bitmap->height)};
+    adv::rm_draw(&surface, bx, by, rx, ry, Timer_get_ms());
 }
 
 } // namespace
@@ -2108,6 +2310,39 @@ void IGI_SetShowBuildingExitPoint(bool show) {
     show_building_exit_point = show;
 }
 
+namespace {
+// Advanced: over each own factory that is producing, the product's name and a progress bar (grey while paused).
+void display_production_labels() {
+    const int x0 = tile_view_x(), y0 = tile_view_y();
+    ITERATOR iterator{};
+    Iterate_BuildInitMapGrid(&iterator, local_team(), 0, x0 - 4, y0 - 4, x0 + Map_ViewTileXSize() + 4,
+                             y0 + Map_ViewTileYSize() + 4);
+    while (auto* building = Iterate_BuildNextMapGrid(&iterator)) {
+        if (building->team != local_team() || building->category != 6 || !building->product ||
+            !building->overlays[0] || !building->overlays[0]->element || !Build_OnScreen(building)) continue;
+        int left{}, top{}, right{}, bottom{};
+        Sortdisp_GetExtent(building->overlays[0]->element, &left, &top, &right, &bottom);
+        const int cx = building->overlays[0]->x_extent / 2 - view_x() + left;
+        // The product's name (with the game's own "paused" mark) and the progress bar, just above the building.
+        const int total = building->action_total_ticks;
+        const int done = total > 0 ? std::clamp(total - building->action_remaining_ticks, 0, total) : 0;
+        constexpr int width = 40;
+        const int bar_y = top - view_y() + 32 - 6;
+        const int name_y = bar_y - Font_Height(1) - 1;
+        if (name_y < 33 || cx + width / 2 >= Video_OffScreenXSize() - 192) continue; // keep off the top bar and panel
+        char name[128];
+        std::snprintf(name, sizeof(name), original_data::str_005D1320, building->product->description);
+        if (building->production_paused && std::strlen(name) + 10 < sizeof(name))
+            std::memcpy(name + std::strlen(name), original_data::str_005D1324, 10);
+        Font_XPrint(cx - Font_Width(name, 1) / 2, name_y, name, 0, 1, ::dk::palette_remaps, message_clip(), nullptr);
+        Graph_BmpFilledBox(Backbuf_GetBackbuffer(), message_clip(), nullptr, cx - width / 2, bar_y, width, 3, 0);
+        if (const int filled = total > 0 ? width * done / total : 0; filled > 0)
+            Graph_BmpFilledBox(Backbuf_GetBackbuffer(), message_clip(), nullptr, cx - width / 2, bar_y, filled, 3,
+                               Build_IsPaused(building) ? 7 : 93);
+    }
+}
+} // namespace
+
 void IGI_DisplayMainViewDetail() {
     Fog_Display(local_team());
     if (::dk::igi_shared.current_operation == 1 && ::dk::igi_input.dragging) {
@@ -2119,13 +2354,24 @@ void IGI_DisplayMainViewDetail() {
         const auto* clip = message_clip();
         Graph_BmpHollowBox(Backbuf_GetBackbuffer(), clip, nullptr, left, top, width, height, 92);
     }
+    display_artillery_ranges();
+    display_hold_marks();
     ITERATOR iterator{};
     Iterate_UnitInitList(&iterator, &g_selected_units);
     while (auto* unit = Iterate_UnitNextList(&iterator)) IGI_DoUnitBorder(unit, 0);
     if (auto* building = ::dk::igi_shared.building) {
         IGI_DoBuildingBorder(building, 0);
         display_building_exit_point(building);
+        adv::ForEachExtraBuilding(local_team(), [building](BUILDING* other) {
+            if (other == building) return;
+            IGI_DoBuildingBorder(other, 0);
+            display_building_exit_point(other); // Advanced: every selected building shows its point
+        });
+    } else {
+        // Advanced: buildings recalled with a mixed unit/building group stay highlighted.
+        adv::ForEachExtraBuilding(local_team(), [](BUILDING* other) { IGI_DoBuildingBorder(other, 0); });
     }
+    display_production_labels();
 
     auto& hover_unit = ::dk::igi_hover.unit;
     auto& hover_building = ::dk::igi_hover.building;
@@ -2312,12 +2558,21 @@ void IGI_UpdateMfdBackground(int mode) {
     case 2: {
         background(7, 448, 64);
         auto& tab = ::dk::igi_build_panel.advanced_orders;
-        IGI_DisplayTabBar(tab);
+        // Advanced: with [Display] AdvancedTabs the orders tab always shows everything
+        // (basic and advanced together), so its Basic/Advanced bar is left out.
+        static const bool merged = adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1;
+        if (merged) tab = 1;
+        else IGI_DisplayTabBar(tab);
         IGI_DisplaySubTitle(97, ::dk::igi_localized_labels[11]);
         IGI_DisplaySubTitle(169, ::dk::igi_localized_labels[12]);
         if (tab) {
             print(475 + layout.right_dx, 246, ::dk::igi_localized_labels[41]);
-            print((japanese() ? 490 : 475) + layout.right_dx, 265, ::dk::igi_localized_labels[42]);
+            // Advanced: when the second line is blank (the Korean damage label is one line),
+            // the first sits between the two lines.
+            const auto* second = ::dk::igi_localized_labels[43];
+            bool blank = true;
+            for (const char* c = second; c && *c; ++c) blank = blank && *c == ' ';
+            print((japanese() ? 490 : 475) + layout.right_dx, blank ? 272 : 265, ::dk::igi_localized_labels[42]);
             print((japanese() ? 486 : 487) + layout.right_dx, 278, ::dk::igi_localized_labels[43]);
             print(476 + layout.right_dx, 298, ::dk::igi_localized_labels[44]);
         }
@@ -2326,7 +2581,11 @@ void IGI_UpdateMfdBackground(int mode) {
     case 3: {
         background(7, 448, 64);
         auto& tab = ::dk::igi_trail_panel.advanced;
-        IGI_DisplayTabBar(tab);
+        // Advanced: with [Display] AdvancedTabs the trail tab always shows its advanced
+        // page (which has everything), without the Basic/Advanced bar.
+        static const bool merged = adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1;
+        if (merged) tab = 1;
+        else IGI_DisplayTabBar(tab);
         if (tab) {
             const int bottom_1 = igi_zones()[63].top;
             const int y_1 = sub(sub(bottom_1, Font_Height(1)), 2);
@@ -2379,6 +2638,12 @@ void IGI_UpdateStaticScreenRegions() {
     draw_sidebar_filler(layout, mfd_mode() == 1 ? 342 + layout.build_extra_h : 342);
     const int minimap_y = 342 + layout.bottom_dy;
     copy(&graphics()[4], 448 + layout.right_dx, minimap_y, 0, 0, 140, 138);
+}
+
+void IGI_AdvRedrawAll() {
+    redraw_backdrop() = 1;
+    redraw() = 1;
+    for (auto& zone : igi_zones()) zone.update = 1;
 }
 
 void IGI_UpdateScreenRegions() {
@@ -2449,7 +2714,155 @@ void IGI_UpdateCursor() {
     Cursor_UpdateFrame();
 }
 
+namespace {
+// Advanced: the user's top bar buttons - help (left end of the bar) and hold
+// position (right after Stop), drawn over the bar's filler where there is room.
+#include "adv_topbar_icons.inc"
+
+struct TopIcon { int x, y, w, h; bool shown; };
+
+TopIcon help_icon_rect(const GameplayLayout& layout) {
+    return {4, 0, kHelpIconFrameWidth, kHelpIconHeight, layout.top_bar_dx >= 34};
+}
+TopIcon hold_icon_rect(const GameplayLayout& layout) {
+    const int x = layout.top_bar_dx + 441;
+    return {x, 0, kHoldIconFrameWidth, kHoldIconHeight, x + kHoldIconFrameWidth <= layout.view_w - 7};
+}
+bool inside(const TopIcon& icon, int x, int y) {
+    return icon.shown && x >= icon.x && x < icon.x + icon.w && y >= icon.y && y < icon.y + icon.h;
+}
+
+std::uint8_t nearest_colour(int r, int g, int b) {
+    static std::uint8_t palette[768]{};
+    static std::uint32_t palette_sum = 0;
+    static std::unordered_map<std::uint32_t, std::uint8_t> cache;
+    std::uint8_t current[768];
+    Graph_PaletteGet(current, 0, 256);
+    std::uint32_t sum = 0;
+    for (const auto value : current) sum = sum * 31U + value;
+    static std::uint32_t built_ms = 0;
+    if (sum != palette_sum && (palette_sum == 0 || Timer_get_ms() - built_ms >= 1000)) { // colour cycling: once a second
+        palette_sum = sum;
+        built_ms = Timer_get_ms();
+        std::memcpy(palette, current, sizeof(palette));
+        cache.clear();
+    }
+    const std::uint32_t key = (static_cast<std::uint32_t>(r) << 16) | (static_cast<std::uint32_t>(g) << 8) | static_cast<std::uint32_t>(b);
+    if (const auto hit = cache.find(key); hit != cache.end()) return hit->second;
+    int best = 0, best_distance = 1 << 30;
+    for (int i = 0; i < 256; ++i) {
+        const int dr = palette[i * 3] * 4 - r, dg = palette[i * 3 + 1] * 4 - g, db = palette[i * 3 + 2] * 4 - b;
+        const int distance = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+        }
+    }
+    return cache[key] = static_cast<std::uint8_t>(best);
+}
+
+void draw_icon(const std::uint32_t* pixels, int sheet_width, int frame_width, int height, int frame, int x, int y) {
+    auto* screen = Backbuf_GetBackbuffer();
+    if (!screen || !screen->pixels) return;
+    std::uint8_t palette[768];
+    Graph_PaletteGet(palette, 0, 256);
+    for (int row = 0; row < height; ++row) {
+        const int sy = y + row;
+        if (sy < 0 || sy >= screen->height) continue;
+        for (int column = 0; column < frame_width; ++column) {
+            const int sx = x + column;
+            if (sx < 0 || sx >= screen->width) continue;
+            const std::uint32_t argb = pixels[row * sheet_width + frame * frame_width + column];
+            const int alpha = static_cast<int>(argb >> 24);
+            if (alpha < 16) continue;
+            int r = static_cast<int>((argb >> 16) & 255), g = static_cast<int>((argb >> 8) & 255), b = static_cast<int>(argb & 255);
+            auto& target = screen->pixels[sy * screen->width + sx];
+            if (alpha < 240) {
+                const int br = palette[target * 3] * 4, bg = palette[target * 3 + 1] * 4, bb = palette[target * 3 + 2] * 4;
+                r = (r * alpha + br * (255 - alpha)) / 255;
+                g = (g * alpha + bg * (255 - alpha)) / 255;
+                b = (b * alpha + bb * (255 - alpha)) / 255;
+            }
+            target = nearest_colour(r, g, b);
+        }
+    }
+}
+
+const char* topbar_tip(int which) {
+    const auto language = adv::GetString("Game", "Language", "en");
+    struct Tip { const char* code; const char* help; const char* hold; };
+    static constexpr Tip tips[]{
+        {"de", "Hilfe (F1)", "Position halten (H)"}, {"fr", "Aide (F1)", "Tenir la position (H)"},
+        {"es", "Ayuda (F1)", "Mantener posici\xF3n (H)"}, {"it", "Aiuto (F1)", "Mantieni posizione (H)"},
+        {"pt", "Ajuda (F1)", "Manter posi\xE7\xE3o (H)"},
+        {"ko", "\x84\xEF\x8E\xE0\x89\x92 (F1)", "\x8E\xF3\x91\xE8 \x81\xCE\x8C\xC8 (H)"},
+    };
+    for (const auto& tip : tips)
+        if (language == tip.code) return which == 1 ? tip.help : tip.hold;
+    return which == 1 ? "Help (F1)" : "Hold position (H)";
+}
+
+void draw_topbar_icons() {
+    const auto layout = ComputeGameplayLayout(Video_OffScreenXSize(), Video_OffScreenYSize());
+    const auto* bar = &graphics()[2];
+    const bool pointer = Mouse_Shown() != 0;
+    const int mx = mouse_x(), my = mouse_y();
+    static int hover_which = 0;
+    static std::uint32_t hover_since = 0;
+    int hovered = 0;
+    if (const auto help = help_icon_rect(layout); help.shown) {
+        for (int column = help.x; column < help.x + help.w; ++column) copy(bar, column, 0, column < 6 ? column : 3, 0, 1, 32);
+        const bool over = pointer && inside(help, mx, my);
+        if (over) hovered = 1;
+        draw_icon(kHelpIcon, kHelpIconWidth, kHelpIconFrameWidth, kHelpIconHeight,
+                  adv::Help_IsOpen() ? 2 : over ? 1 : 0, help.x, help.y);
+    }
+    if (const auto hold = hold_icon_rect(layout); hold.shown) {
+        for (int column = hold.x; column < hold.x + hold.w; ++column) copy(bar, column, 0, 147, 0, 1, 32);
+        const bool over = pointer && inside(hold, mx, my);
+        if (over) hovered = 2;
+        bool holding = false;
+        ITERATOR iterator{};
+        Iterate_UnitInitList(&iterator, &g_selected_units);
+        while (auto* unit = Iterate_UnitNextList(&iterator)) holding = holding || adv::Hold_Active(unit);
+        draw_icon(kHoldIcon, kHoldIconWidth, kHoldIconFrameWidth, kHoldIconHeight,
+                  holding ? 2 : over ? 1 : 0, hold.x, hold.y);
+    }
+    if (hovered != hover_which) {
+        hover_which = hovered;
+        hover_since = Timer_get_ms();
+    }
+    if (hovered && !adv::Help_IsOpen() && Timer_get_ms() - hover_since >= 400) {
+        const char* tip = topbar_tip(hovered);
+        const auto icon = hovered == 1 ? help_icon_rect(layout) : hold_icon_rect(layout);
+        int x = icon.x + icon.w / 2 - Font_Width(tip, 1) / 2;
+        if (x < 2) x = 2;
+        Font_XPrint(x, 36, tip, 0, 1, (::dk::palette_remaps + 0x300), message_clip(), nullptr);
+    }
+}
+} // namespace
+
+int IGI_AdvTopBarButtonAt(int x, int y) {
+    const auto layout = ComputeGameplayLayout(Video_OffScreenXSize(), Video_OffScreenYSize());
+    if (inside(help_icon_rect(layout), x, y)) return 1;
+    if (inside(hold_icon_rect(layout), x, y)) return 2;
+    return 0;
+}
+
 void IGI_UpdateDisplay() {
+    // Advanced: under the see-through help screen everything is drawn fresh each
+    // frame, so the darkening does not pile up on panels that are not redrawn.
+    if (adv::Help_IsOpen()) IGI_AdvRedrawAll();
+    {   // Advanced: redraw the behaviour buttons when the selection's mission starts or ends.
+        static bool on_mission = false;
+        const auto* unit = ::dk::igi_shared.first_unit;
+        const bool now = unit && unit->current_order.kind == 18;
+        if (now != on_mission) {
+            on_mission = now;
+            ::dk::IGI_SelUnitsRefreshInfo(); // the summary shows the mission's pursuit / independence
+            for (int zone = 53; zone <= 55; ++zone) igi_zones()[zone].update = 1;
+        }
+    }
     ::dk::IGI_SelUnitsValidate();
     ::dk::IGI_SelBuildValidate();
     auto& building_mode = ::dk::igi_build_panel.mode;
@@ -2504,6 +2917,24 @@ void IGI_UpdateDisplay() {
         IGI_DispToolTip(hover_zone());
     }
     IGI_DisplayDebugInfo();
+    // Advanced: long tips for the order tab's buttons after 400 ms over one,
+    // and the F1 help screen over everything.
+    {
+        static int tip_zone = 0;
+        static std::uint32_t tip_since = 0;
+        const int zone = hover_zone();
+        const bool order_button = mfd_mode() == 2 && zone >= 0x2F && zone <= 0x38 && !adv::Help_IsOpen();
+        if (!order_button) tip_zone = 0;
+        else if (zone != tip_zone) {
+            tip_zone = zone;
+            tip_since = Timer_get_ms();
+        } else if (Timer_get_ms() - tip_since >= 400) {
+            const auto& rect = igi_zones()[zone];
+            adv::Help_DrawOrderTip(zone, rect.left, rect.top, rect.right, rect.bottom);
+        }
+        draw_topbar_icons();
+        adv::Help_Draw();
+    }
 #ifdef DARKREIGN_PORTMASTER
     if (const auto target = IGI_PadFocusedTarget()) draw_pad_focus(*target);
 #endif

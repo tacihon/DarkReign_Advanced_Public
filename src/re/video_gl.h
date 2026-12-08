@@ -18,6 +18,18 @@ struct Point {
     int x{}, y{};
 };
 
+// How the game frame is scaled into the window (desktop presenter).
+enum class Filter { nearest = 0, linear = 1, catmull_rom = 2, lanczos = 3, xbr = 4 };
+
+struct PresentOptions {
+    Filter filter = Filter::xbr;
+    // Colour adjustment, 1.0 = unchanged for each.
+    float contrast = 1.0f;
+    float saturation = 1.0f;
+    float brightness = 1.0f;
+    float gamma = 1.0f;
+};
+
 bool IsDesktopVersionSupported(const char* version) noexcept;
 Viewport FitViewport(int frame_w, int frame_h, int drawable_w, int drawable_h) noexcept;
 Point LogicalToClient(Viewport viewport, int x, int y, int frame_w, int frame_h,
@@ -37,6 +49,7 @@ const char* GlesFragmentShaderSource() noexcept;
 struct DesktopFunctions;
 const char* DesktopVertexShaderSource() noexcept;
 const char* DesktopFragmentShaderSource() noexcept;
+const char* DesktopXbrShaderSource() noexcept;
 #endif
 
 // The window owner calls all presenter operations on its own thread.
@@ -48,6 +61,9 @@ public:
                                       std::uint64_t flags, std::string& error);
     bool Open(SDL_Window* window, std::string& info, std::string& error);
     void Close();
+    // Without SetOptions, `linear` picks smooth or pixel scaling. With them, the
+    // options' filter decides and `linear` is ignored.
+    void SetOptions(const PresentOptions& options) noexcept;
     bool AllocateFrame(int width, int height, bool linear, std::string& error);
     void ReleaseFrame();
     bool Draw(const std::uint32_t* argb, Viewport viewport, int drawable_height, std::string* error = nullptr);
@@ -71,7 +87,19 @@ private:
     unsigned program_ = 0;
     unsigned vertex_array_ = 0;
     unsigned vertex_buffer_ = 0;
+    unsigned xbr_program_ = 0;
+    unsigned xbr_texture_ = 0;
+    unsigned xbr_framebuffer_ = 0;
+    int default_framebuffer_ = 0;
+    int final_size_location_ = -1;
+    int final_mode_location_ = -1;
+    int final_grade_location_ = -1;
+    int final_grade_on_location_ = -1;
+    int xbr_size_location_ = -1;
+    Filter active_filter_ = Filter::nearest;
 #endif
+    PresentOptions options_{};
+    bool has_options_ = false;
     int swap_interval_ = 0;
 };
 

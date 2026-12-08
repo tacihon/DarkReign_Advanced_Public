@@ -414,6 +414,27 @@ void _Cgraph_bmptranslatebits(std::uint8_t* dest, std::uint32_t dest_pitch,
     translate_bits(dest, dest_pitch, source, source_pitch, height, left, width, color);
 }
 
+namespace {
+#include "adv_kograd.inc"
+
+// Advanced (Korean pack, which uses the double-byte text mode): the glyphs get
+// the stock font's orange vertical gradient and a one-pixel dark shadow.
+void korean_glyph_style(std::uint8_t* pixels, int pitch, int width, int height) {
+    if (!pixels || width < 2 || height < 2) return;
+    for (int row = 0; row < height && row < 14; ++row) {
+        auto* line = pixels + row * pitch;
+        for (int column = 0; column < width; ++column) line[column] = kKoreanGradient[row][line[column]];
+    }
+    constexpr std::uint8_t shadow = 16; // near-black in the shell, in-game and multiplayer palettes
+    for (int row = height - 1; row >= 1; --row) {
+        auto* line = pixels + row * pitch;
+        const auto* above = line - pitch;
+        for (int column = width - 1; column >= 1; --column)
+            if (!line[column] && above[column - 1]) line[column] = shadow;
+    }
+}
+} // namespace
+
 void Font_JXPrint(int x, int y, const char* string, int width_limit, int index,
                              const std::uint8_t* colors, const GRAPH_CLIP_RECT* clip, TILE_BITMAP* dest) {
     if (!clip) clip = &font_clip();
@@ -450,6 +471,7 @@ void Font_JXPrint(int x, int y, const char* string, int width_limit, int index,
                        font.height, font.left[glyph], glyph_width, font_slot_color(index));
         position = next;
     }
+    if (!latin_mode()) korean_glyph_style(buffer.pixels, static_cast<int>(width), static_cast<int>(width), static_cast<int>(font.height));
     if (colors) Graph_BmpOverlayXlate(dest, clip, font_dirty(), x, y, &buffer, 0, 0, width, font.height, colors);
 }
 

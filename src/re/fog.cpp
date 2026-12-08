@@ -1,4 +1,5 @@
 #include "fog.h"
+#include "adv_settings.h"
 #include "save_archive.h"
 #include "dk_data.h"
 #ifdef _WIN32
@@ -22,8 +23,10 @@
 #include "mapgrid.h"
 #include "seemap.h"
 #include "unitmisc.h"
+#include "timer.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstring>
 #include <limits>
@@ -325,6 +328,53 @@ int ALTITUDE(int x, int y) {
     return terrain_height(x, y);
 }
 
+namespace {
+bool smooth_fog() {
+    static const bool enabled = adv::GetInt("Display", "SmoothFog", 1, 0, 1) == 1;
+    return enabled;
+}
+// Palette index -> the same colour darkened by level/kDarkLevels (the last level is black).
+constexpr int kDarkLevels = 16;
+const std::array<std::array<std::uint8_t, 256>, kDarkLevels + 1>& darkening_levels() {
+    static std::array<std::array<std::uint8_t, 256>, kDarkLevels + 1> table{};
+    static std::uint32_t palette_sum = 1;
+    std::uint8_t palette[768];
+    Graph_PaletteGet(palette, 0, 256);
+    std::uint32_t sum = 0;
+    for (const auto value : palette) sum = sum * 31U + value;
+    // Colour-cycling (water, lights) changes a few entries every frame; the
+    // nearest matches barely move, so rebuild at most once a second.
+    static std::uint32_t built_ms = 0;
+    static bool built = false;
+    const std::uint32_t now = Timer_get_ms();
+    if (sum == palette_sum || (built && now - built_ms < 1000)) return table;
+    palette_sum = sum;
+    built = true;
+    built_ms = now;
+    for (int level = 0; level <= kDarkLevels; ++level) {
+        for (int i = 0; i < 256; ++i) {
+            const int r = palette[i * 3] * (kDarkLevels - level) / kDarkLevels;
+            const int g = palette[i * 3 + 1] * (kDarkLevels - level) / kDarkLevels;
+            const int b = palette[i * 3 + 2] * (kDarkLevels - level) / kDarkLevels;
+            int best = 0, best_distance = 1 << 30;
+            for (int j = 0; j < 256; ++j) {
+                const int dr = palette[j * 3] - r, dg = palette[j * 3 + 1] - g, db = palette[j * 3 + 2] - b;
+                const int distance = dr * dr * 2 + dg * dg * 4 + db * db * 3;
+                if (distance < best_distance) {
+                    best_distance = distance;
+                    best = j;
+                }
+            }
+            table[static_cast<std::size_t>(level)][static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(best);
+        }
+    }
+    return table;
+}
+
+// Corner state (0 clear, 1 fogged, 2 black) to density in halves.
+constexpr int fog_density(std::uint8_t corner) { return corner == 2 ? 2 : corner == 1 ? 1 : 0; }
+} // namespace
+
 void Fog_Display(int team) {
     if ((!shroud_enabled() && !fog_enabled()) || debug_hide()) return;
     const int width = Map_ViewTileXSize();
@@ -343,6 +393,41 @@ void Fog_Display(int team) {
         std::uint8_t* destinations[24];
         for (int line = 0; line < 24; ++line) {
             destinations[line] = fog_scanlines_vec.data() + line * scanline_stride;
+        }
+        if (smooth_fog()) {
+            // Advanced (as 0.7.1): the corner states blend across the whole 24 px
+            // cell (clear 0, fogged 1/2, black 1) and the screen underneath is
+            // darkened by that much - a soft gradient instead of black dots.
+            const auto& dark = darkening_levels();
+            const int corner_stride = width + 1;
+            const int left_edge = (std::max)(clip.x, 0), top_edge = (std::max)(clip.y, 0);
+            const int right_edge = (std::min)(clip.x + clip.width, backbuffer->width);
+            const int bottom_edge = (std::min)(clip.y + clip.height, backbuffer->height);
+            const int screen_y0 = row * 24 - view_y_offset() + 32;
+            for (int col = 0; col < width; ++col) {
+                const auto* p = corners_vec.data() + row * corner_stride + col;
+                const int c00 = fog_density(p[0]), c10 = fog_density(p[1]);
+                const int c01 = fog_density(p[corner_stride]), c11 = fog_density(p[corner_stride + 1]);
+                if (!c00 && !c10 && !c01 && !c11) continue;
+                const int screen_x0 = col * 24 - view_x_offset();
+                for (int line = 0; line < 24; ++line) {
+                    const int sy = screen_y0 + line;
+                    if (sy < top_edge || sy >= bottom_edge) continue;
+                    const int fy = 2 * line + 1; // in 48ths of a cell
+                    const int left = c00 * (48 - fy) + c01 * fy;
+                    const int right = c10 * (48 - fy) + c11 * fy;
+                    auto* pixels = backbuffer->pixels + sy * backbuffer->width;
+                    for (int px = 0; px < 24; ++px) {
+                        const int sx = screen_x0 + px;
+                        if (sx < left_edge || sx >= right_edge) continue;
+                        const int fx = 2 * px + 1;
+                        const int density = left * (48 - fx) + right * fx; // 0..2*48*48
+                        const int level = density * kDarkLevels / (2 * 48 * 48);
+                        if (level > 0) pixels[sx] = dark[static_cast<std::size_t>(level)][pixels[sx]];
+                    }
+                }
+            }
+            continue;
         }
         for (int col = 0; col < width; ++col) {
             const auto code = tile_codes_vec[row * width + col];

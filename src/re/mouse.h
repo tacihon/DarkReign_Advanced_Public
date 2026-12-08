@@ -31,6 +31,9 @@ void Mouse_RButtonEvent(unsigned offset, unsigned data, unsigned time, unsigned 
 void Mouse_UpdateEvents();
 void Mouse_HandleMotion(int dx, int dy);
 void Mouse_HandleButton(bool left, bool down, unsigned time, int x, int y);
+// Advanced (StarCraft scheme): the middle button as a right-button event marked
+// with adv::kMiddleButtonModifier, which the game view uses to scroll.
+void Mouse_HandleMiddleButton(bool down, unsigned time, int x, int y);
 int Mouse_GetBufferedEvent(DK_MOUSE_EVENT* event);
 int Mouse_PeekBufferedEvent(DK_MOUSE_EVENT* event);
 void Mouse_FlushBuffer();

@@ -1,4 +1,5 @@
 #include "video.h"
+#include "adv_controls.h"
 #ifdef DARKREIGN_PORTMASTER
 #include "handheld_input.h"
 #include "handheld_options.h"
@@ -15,6 +16,7 @@
 #include "sdl_input.h"
 #include "sdl_video_options.h"
 #include "video_gl.h"
+#include "adv_settings.h"
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -32,6 +34,9 @@
 #include <atomic>
 #include <bit>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <mutex>
 #include <new>
@@ -404,7 +409,20 @@ bool pointer_inside_client() {
 }
 
 std::pair<int, int> gameplay_frame_size_for_drawable(int drawable_w, int drawable_h) noexcept {
-    const int scale = std::clamp(sdl_video::GetConfig().scale, 1, 4);
+    const auto& config = sdl_video::GetConfig();
+    // Advanced: like 0.7.1, the battle screen is rendered at a fixed height
+    // ([Display] GameHeight, default 720: 1280x720 on a 16:9 screen) and scaled
+    // up to the window, so the interface keeps its size on big screens.
+    // --scale=N on the command line keeps dd7's divisor instead.
+    if (!config.scale_given && drawable_w > 0 && drawable_h > 0) {
+        static const int game_height = adv::GetInt("Display", "GameHeight", 720, 480, 4320);
+        if (drawable_h > game_height) {
+            const int width = static_cast<int>(static_cast<long long>(drawable_w) * game_height / drawable_h);
+            return {(std::max)(640, width), game_height};
+        }
+        return {(std::max)(640, drawable_w), (std::max)(480, drawable_h)};
+    }
+    const int scale = std::clamp(config.scale, 1, 4);
     return {
         (std::max)(640, drawable_w / scale),
         (std::max)(480, drawable_h / scale),
@@ -528,6 +546,130 @@ BOOL WINAPI get_uncaptured_cursor_position(POINT* point) {
     }
     return TRUE;
 }
+
+// Print Screen: the frame as the game drew it (before scaling), as a 24-bit BMP
+// in Screenshots\DarkReign_YYYYMMDD_HHMMSS.bmp. F11 and F12 are the game's
+// brightness keys, so they stay free.
+bool save_screenshot_locked() {
+    const int w = g_sdl.frame_width, h = g_sdl.frame_height;
+    if (w <= 0 || h <= 0 || g_sdl.rgba_buffer.size() < static_cast<std::size_t>(w) * h) return false;
+    std::error_code ec;
+    const auto folder = std::filesystem::current_path(ec) / "Screenshots";
+    std::filesystem::create_directories(folder, ec);
+    const auto now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char name[64];
+    std::strftime(name, sizeof(name), "DarkReign_%Y%m%d_%H%M%S", &local);
+    auto path = folder / (std::string(name) + ".bmp");
+    for (int n = 2; std::filesystem::exists(path, ec) && n < 100; ++n)
+        path = folder / (std::string(name) + "_" + std::to_string(n) + ".bmp");
+
+    const std::uint32_t row = (static_cast<std::uint32_t>(w) * 3 + 3) & ~3u;
+    const std::uint32_t image = row * static_cast<std::uint32_t>(h);
+    std::vector<std::uint8_t> file(54 + image, 0);
+    const auto put16 = [&](std::size_t at, std::uint32_t v) {
+        file[at] = static_cast<std::uint8_t>(v & 0xFF);
+        file[at + 1] = static_cast<std::uint8_t>((v >> 8) & 0xFF);
+    };
+    const auto put32 = [&](std::size_t at, std::uint32_t v) { put16(at, v & 0xFFFF); put16(at + 2, v >> 16); };
+    file[0] = 'B';
+    file[1] = 'M';
+    put32(2, static_cast<std::uint32_t>(file.size()));
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, static_cast<std::uint32_t>(w));
+    put32(22, static_cast<std::uint32_t>(h));
+    put16(26, 1);
+    put16(28, 24);
+    put32(34, image);
+    for (int y = 0; y < h; ++y) {
+        // BMP rows run bottom-up.
+        const auto* src = g_sdl.rgba_buffer.data() + static_cast<std::size_t>(h - 1 - y) * w;
+        auto* dst = file.data() + 54 + static_cast<std::size_t>(y) * row;
+        for (int x = 0; x < w; ++x) {
+            dst[x * 3] = static_cast<std::uint8_t>(src[x] & 0xFF);
+            dst[x * 3 + 1] = static_cast<std::uint8_t>((src[x] >> 8) & 0xFF);
+            dst[x * 3 + 2] = static_cast<std::uint8_t>((src[x] >> 16) & 0xFF);
+        }
+    }
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    return static_cast<bool>(out);
+}
+
+// [Window] in dkreign_Advanced.ini: the last windowed size and position (in
+// window coordinates), Maximized and Fullscreen. Command-line window flags win.
+struct SavedWindow {
+    int x = 0, y = 0, w = 0, h = 0;
+    bool has_position = false;
+    bool has_size = false;
+    bool maximized = false;
+    bool fullscreen = false;
+};
+
+SavedWindow saved_window() {
+    SavedWindow saved;
+    saved.w = adv::GetInt("Window", "Width", 0, 640, 16384);
+    saved.h = adv::GetInt("Window", "Height", 0, 480, 16384);
+    saved.has_size = saved.w > 0 && saved.h > 0;
+    constexpr int kNoPosition = 1 << 20; // ("far" is a macro in <windows.h>)
+    saved.x = adv::GetInt("Window", "X", kNoPosition, -kNoPosition + 1, kNoPosition - 1);
+    saved.y = adv::GetInt("Window", "Y", kNoPosition, -kNoPosition + 1, kNoPosition - 1);
+    saved.has_position = saved.x != kNoPosition && saved.y != kNoPosition;
+    saved.maximized = adv::GetInt("Window", "Maximized", 0) != 0;
+    saved.fullscreen = adv::GetInt("Window", "Fullscreen", 0) != 0;
+    return saved;
+}
+
+// Records the current window state; written to the file at most every 2 s.
+void remember_window_locked(bool force_write = false) {
+    if (!g_sdl.window) return;
+    const auto flags = SDL_GetWindowFlags(g_sdl.window);
+    adv::SetInt("Window", "Fullscreen", g_sdl.borderless_fullscreen ? 1 : 0);
+    if (!(flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED))) {
+        const bool maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
+        adv::SetInt("Window", "Maximized", maximized ? 1 : 0);
+        if (!maximized) {
+            int x{}, y{}, w{}, h{};
+            if (SDL_GetWindowPosition(g_sdl.window, &x, &y)) {
+                adv::SetInt("Window", "X", x);
+                adv::SetInt("Window", "Y", y);
+            }
+            if (SDL_GetWindowSize(g_sdl.window, &w, &h) && w >= 640 && h >= 480) {
+                adv::SetInt("Window", "Width", w);
+                adv::SetInt("Window", "Height", h);
+            }
+        }
+    }
+    static Uint64 last_write = 0;
+    const auto now = SDL_GetTicks();
+    if (force_write || now - last_write >= 2000) {
+        last_write = now;
+        adv::Save();
+    }
+}
+
+#ifndef DARKREIGN_PORTMASTER
+// [Display] in dkreign_Advanced.ini: Filter 0 pixels, 1 smooth, 2 Catmull-Rom,
+// 3 Lanczos-2, 4 xBR (default); Contrast, Saturation, Brightness, Gamma in
+// percent (100 = unchanged). --nearest, --linear and --filter=N override Filter.
+video_gl::PresentOptions present_options() {
+    video_gl::PresentOptions options;
+    const int command_filter = sdl_video::GetConfig().filter;
+    const int filter = command_filter >= 0 ? command_filter : adv::GetInt("Display", "Filter", 4, 0, 4);
+    options.filter = static_cast<video_gl::Filter>(filter);
+    options.contrast = static_cast<float>(adv::GetInt("Display", "Contrast", 100, 50, 200)) / 100.0f;
+    options.saturation = static_cast<float>(adv::GetInt("Display", "Saturation", 100, 0, 200)) / 100.0f;
+    options.brightness = static_cast<float>(adv::GetInt("Display", "Brightness", 100, 50, 200)) / 100.0f;
+    options.gamma = static_cast<float>(adv::GetInt("Display", "Gamma", 100, 50, 200)) / 100.0f;
+    return options;
+}
+#endif
 
 bool present_locked(bool pace_flip, std::string* error = nullptr) {
     if (!g_sdl.presenter.HasFrame() || g_sdl.rgba_buffer.empty()) return false;
@@ -760,6 +902,7 @@ void destroy_window_locked() {
     g_sdl.startup_present_failed = false;
     g_sdl.uncaptured_cursor.store(false, std::memory_order_release);
     if (g_sdl.window) {
+        remember_window_locked(true);
 #ifdef _WIN32
         if (g_sdl.window_proc) {
             SetWindowLongPtrW(g_sdl.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_sdl.window_proc));
@@ -914,8 +1057,18 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
         g_sdl.sdl_video_initialized = true;
     }
 
-    const auto& cfg = sdl_video::GetConfig();
+    auto cfg = sdl_video::GetConfig();
     const int scale = std::clamp(cfg.scale, 1, 4);
+    const auto saved = saved_window();
+    if (!cfg.mode_given && saved.fullscreen) {
+        cfg.fullscreen = true;
+        cfg.borderless = false;
+    }
+    int window_w = 640 * scale, window_h = 480 * scale;
+    if (!cfg.scale_given && saved.has_size) {
+        window_w = saved.w;
+        window_h = saved.h;
+    }
     if (cfg.no_mouse_capture) SDL_SetHintWithPriority(SDL_HINT_MOUSE_AUTO_CAPTURE, "0", SDL_HINT_OVERRIDE);
     SDL_WindowFlags flags = 0;
     if (cfg.borderless && !cfg.fullscreen) {
@@ -928,9 +1081,12 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
 
     std::string info, error;
     g_sdl.window = video_gl::Presenter::CreateGlWindow(
-        (title && *title) ? title : "Dark Reign", 640 * scale, 480 * scale, flags, error);
+        (title && *title) ? title : "Dark Reign", window_w, window_h, flags, error);
     if (!g_sdl.window || !g_sdl.presenter.Open(g_sdl.window, info, error)) return fail(error);
     standalone_startup_stage(info.c_str());
+#ifndef DARKREIGN_PORTMASTER
+    g_sdl.presenter.SetOptions(present_options());
+#endif
 #ifdef DARKREIGN_PORTMASTER
     SDL_StopTextInput(g_sdl.window);
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
@@ -943,6 +1099,14 @@ HWND__* Video_CreateWindow(HINSTANCE__* instance, const char* class_name, const 
 
     g_sdl.borderless_fullscreen = cfg.fullscreen;
     SDL_SetWindowMinimumSize(g_sdl.window, 640, 480);
+    if (!cfg.borderless && !cfg.scale_given && saved.has_position) {
+        // Only where the title bar is still on a display.
+        const SDL_Rect title_bar{saved.x + 8, saved.y + 8, std::max(1, window_w - 16), 24};
+        if (SDL_GetDisplayForRect(&title_bar) != 0)
+            SDL_SetWindowPosition(g_sdl.window, saved.x, saved.y);
+    }
+    if (!cfg.fullscreen && !cfg.borderless && !cfg.scale_given && saved.maximized)
+        SDL_MaximizeWindow(g_sdl.window);
 
 #ifdef _WIN32
     g_sdl.hwnd = static_cast<HWND>(SDL_GetPointerProperty(
@@ -1092,6 +1256,7 @@ void Video_ToggleFullscreen() {
     } else if (sdl_video::GetConfig().borderless) {
         SDL_SetWindowBordered(g_sdl.window, false);
     }
+    remember_window_locked(true);
     present_locked(false);
 }
 
@@ -1109,6 +1274,15 @@ void Video_ServicePendingPresent() {
     }
 }
 
+void* Video_NativeWindow() {
+    if (!g_sdl.window) return nullptr;
+#ifdef _WIN32
+    return SDL_GetPointerProperty(SDL_GetWindowProperties(g_sdl.window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#else
+    return nullptr;
+#endif
+}
+
 bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)) {
     if (!is_main_thread() || !g_sdl.window) return true;
 
@@ -1116,6 +1290,7 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
     bool need_present = false;
     bool geometry_changed = false;
     bool toggle_fullscreen = false;
+    bool window_state_changed = false;
     const auto window_id = SDL_GetWindowID(g_sdl.window);
     const auto route_button = [&](const SDL_Event& event) {
         int x = static_cast<int>(event.button.x);
@@ -1163,13 +1338,16 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
             if (on_focus_change) on_focus_change(false);
             break;
         case SDL_EVENT_WINDOW_MOVED:
-            if (event.window.windowID == window_id) geometry_changed = true;
+            if (event.window.windowID == window_id) geometry_changed = window_state_changed = true;
+            break;
+        case SDL_EVENT_WINDOW_MAXIMIZED:
+            if (event.window.windowID == window_id) window_state_changed = true;
             break;
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
             if (event.window.windowID != window_id) break;
-            geometry_changed = true;
+            geometry_changed = window_state_changed = true;
             need_present = true;
             break;
         case SDL_EVENT_WINDOW_EXPOSED:
@@ -1178,6 +1356,19 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
             if (event.key.windowID != window_id) break;
+            // Advanced (StarCraft scheme): the middle button scrolls, so Ctrl+Tab
+            // hands a captured pointer back to the desktop.
+            if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.key == SDLK_TAB &&
+                (event.key.mod & SDL_KMOD_CTRL) && adv::StarCraftControls()) {
+                Video_ReleaseMouse();
+                break;
+            }
+            // Windows often reports Print Screen only on release.
+            if (event.type == SDL_EVENT_KEY_UP && event.key.scancode == SDL_SCANCODE_PRINTSCREEN) {
+                std::lock_guard<std::mutex> lock(g_sdl.mutex);
+                save_screenshot_locked();
+                break;
+            }
             if (!event.key.repeat &&
                 event.type == SDL_EVENT_KEY_DOWN &&
                 (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
@@ -1195,6 +1386,10 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
             if (event.motion.windowID == window_id && event.motion.which != SDL_TOUCH_MOUSEID &&
                 !Video_MouseReleased()) Input_HandleSdlEvent(event);
             break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            if (event.wheel.windowID == window_id && event.wheel.which != SDL_TOUCH_MOUSEID &&
+                !Video_MouseReleased()) Input_HandleSdlEvent(event);
+            break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (event.button.windowID != window_id || event.button.which == SDL_TOUCH_MOUSEID) break;
 #ifdef DARKREIGN_PORTMASTER
@@ -1202,7 +1397,8 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
 #endif
             if (Video_MouseReleased()) {
                 if (pointer_inside_client()) g_sdl.recapture_button = event.button.button;
-            } else if (event.button.button == SDL_BUTTON_MIDDLE && pointer_inside_client()) {
+            } else if (event.button.button == SDL_BUTTON_MIDDLE && pointer_inside_client() &&
+                       !adv::StarCraftControls()) {
                 Video_ReleaseMouse();
             } else {
                 route_button(event);
@@ -1266,6 +1462,10 @@ bool Video_PumpEvents(bool wait_for_focus, void (*on_focus_change)(bool focused)
     if (toggle_fullscreen && !quit_requested) {
         Video_ToggleFullscreen();
         geometry_changed = true;
+    }
+    if (window_state_changed && !quit_requested) {
+        std::lock_guard<std::mutex> lock(g_sdl.mutex);
+        remember_window_locked();
     }
     if (!quit_requested && (need_present || geometry_changed)) {
         std::lock_guard<std::mutex> lock(g_sdl.mutex);

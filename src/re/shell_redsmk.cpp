@@ -1,4 +1,5 @@
 #include "shell_redsmk.h"
+#include "adv_mp4.h"
 #include "dk_globals.h"
 
 #include "audio_backend.h"
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 
 namespace dk {
 namespace {
@@ -266,6 +268,18 @@ void redsmkPlayMenuTransition(const char* filename) {
 
 int redsmkPlayIntro(const char* filename) {
     standalone_startup_stage(filename);
+    // Advanced: an MP4 with the same name next to the SMK plays instead.
+    std::string mp4 = filename;
+    if (const auto dot = mp4.find_last_of('.'); dot != std::string::npos && mp4.find_last_of("\\/") < dot) {
+        mp4.replace(dot, std::string::npos, ".mp4");
+        clear_screen();
+        if (adv::PlayMp4(mp4.c_str(), [] { return movie_interrupted(); })) {
+            clear_screen();
+            drain_skip_click();
+            reset_input();
+            return 1;
+        }
+    }
     return play_movie(filename, 0, 0, movie::Playback::intro);
 }
 

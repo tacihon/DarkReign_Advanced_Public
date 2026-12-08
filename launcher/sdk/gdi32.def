@@ -1,0 +1,24 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateFontW@56
+GetDeviceCaps@8
+DeleteObject@4
+CreateCompatibleDC@4
+CreateCompatibleBitmap@12
+SelectObject@8
+BitBlt@36
+StretchBlt@44
+SetStretchBltMode@8
+SetBrushOrgEx@16
+DeleteDC@4
+SetTextColor@8
+SetBkColor@8
+SetBkMode@8
+CreateSolidBrush@4
+CreatePen@12
+RoundRect@28
+MoveToEx@16
+LineTo@12
+GetStockObject@4
+Ellipse@20
+CreateDIBSection@24

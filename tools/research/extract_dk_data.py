@@ -11,6 +11,13 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EXE = Path(r"C:\Games\Dark Reign\dkreign.exe")
 EXPECTED_SHA256 = "b85498ce12fdddd80f0ee7473630e8afd5e5d14682273f49a7d5490cea72acef"
 PACKED_SIZE = 1_798_928
+# The GOG "1.4 hotfix" build ships the same image unpacked. Its data ranges are
+# byte-identical to the decoded packed sections, so both inputs give the same output.
+GOG_HOTFIX_SHA256 = "0a4cb66129108d625a54eaba641210090dc842162816ea935ea7e37da3c50361"
+GOG_HOTFIX_SIZE = 3_852_288
+GOG_IMAGE_BASE = 0x00401000
+GOG_RAW_START = 0x400
+GOG_RAW_END = 0x3A9600
 PACKED_SECTIONS = (
     (0, 0x00401000, 0x1B0200, "48cda468fc2a38f3ed4a2e2e3455ceb486895c72e1e8aa94667d448060a51c55"),
     (1, 0x005B2000, 0xF600, "d8a23c18083c9ba7724eb4681c27a904b975b02a2e4a32ea0f49505e9fd41bab"),
@@ -71,13 +78,17 @@ class PinnedPeImage:
                 "Pass --input <path-to-dkreign.exe>."
             )
         with path.open("rb") as stream:
-            packed = stream.read(PACKED_SIZE + 1)
-        if len(packed) > PACKED_SIZE:
+            packed = stream.read(GOG_HOTFIX_SIZE + 1)
+        if len(packed) > max(PACKED_SIZE, GOG_HOTFIX_SIZE):
             raise ValueError(f"Executable exceeds the pinned Future of War size: {path}")
         digest = hashlib.sha256(packed).hexdigest()
+        if digest == GOG_HOTFIX_SHA256:
+            self._load_gog_hotfix(packed)
+            return
         if digest != EXPECTED_SHA256:
             raise ValueError(
-                f"Executable SHA-256 mismatch for {path}: got {digest}, expected {EXPECTED_SHA256}."
+                f"Executable SHA-256 mismatch for {path}: got {digest}, expected {EXPECTED_SHA256} "
+                f"(packed) or {GOG_HOTFIX_SHA256} (GOG 1.4 hotfix)."
             )
         overlay = 0x3400
         if struct.unpack_from("<4I", packed, overlay) != (0x04181996, 4, 0xD8B30, 0x103A0):
@@ -99,6 +110,23 @@ class PinnedPeImage:
         _, cursor = decode_stream(packed, cursor, 0x103A0)  # Validate only; do not apply fixups.
         if cursor != len(packed):
             raise ValueError(f"Unexpected trailing packed data at {cursor:#x}")
+
+    def _load_gog_hotfix(self, image):
+        # One raw section holds every range; each virtual tail is zero-filled. The first
+        # range is x86 code, which differs from the packed build and is never read here.
+        self.data = bytearray()
+        self.sections = []
+        for index, va, size, expected_hash in PACKED_SECTIONS:
+            if index == 0:
+                self.sections.append((va, va, len(self.data), 0))
+                continue
+            offset = GOG_RAW_START + va - GOG_IMAGE_BASE
+            raw = image[offset:offset + max(0, min(size, GOG_RAW_END - offset))]
+            section = raw + bytes(size - len(raw))
+            if hashlib.sha256(section).hexdigest() != expected_hash:
+                raise ValueError(f"GOG data section SHA-256 mismatch at {va:#010x}")
+            self.sections.append((va, va + size, len(self.data), size))
+            self.data.extend(section)
 
 
 TABLES = (
@@ -477,7 +505,7 @@ def extract(exe_path=DEFAULT_EXE):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_EXE,
-                        help=f"Path to the pinned packed dkreign.exe (default: {DEFAULT_EXE})")
+                        help=f"Path to the pinned packed or GOG 1.4 hotfix dkreign.exe (default: {DEFAULT_EXE})")
     parser.add_argument("--output", type=Path, default=OUTPUT,
                         help="Destination C++ file (default: src/re/dk_data.cpp)")
     parser.add_argument("--check", action="store_true", help="Check the output file against the pinned PE")

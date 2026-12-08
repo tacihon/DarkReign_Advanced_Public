@@ -22,6 +22,7 @@ NATIVE_EXE = "dkreign-re.exe"
 NATIVE_RUNTIME = ROOT / "runtime" / "future-of-war"
 DEFAULT_INSTALL = Path(r"C:\Games\Dark Reign")
 PACKED_SHA256 = "b85498ce12fdddd80f0ee7473630e8afd5e5d14682273f49a7d5490cea72acef"
+GOG_HOTFIX_SHA256 = "0a4cb66129108d625a54eaba641210090dc842162816ea935ea7e37da3c50361"
 SDL2 = ARTIFACTS / "dependencies" / "SDL2"
 SDL2_TAG = "release-2.32.10"
 SDL2_REVISION = "5d249570393f7a37e037abf22cd6012a4cc56a71"
@@ -179,7 +180,8 @@ def verify_hash(path, expected):
 def packed_input(install):
     plain_metadata(install, stat.S_ISDIR)
     executable = required_file(install, "dkreign.exe")
-    verify_hash(executable, PACKED_SHA256)
+    if sha256(executable) != GOG_HOTFIX_SHA256:
+        verify_hash(executable, PACKED_SHA256)
     return executable
 
 

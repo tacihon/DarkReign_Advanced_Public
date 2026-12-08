@@ -714,7 +714,7 @@ void present_palette_locked() {
 
 void report_video_failure(HWND window, const std::string& detail) {
 #ifdef _WIN32
-    const auto message = "Desktop OpenGL 2.1 or later is required. Video startup failed during " + detail;
+    const auto message = "Desktop OpenGL 3.3 or later is required. Video startup failed during " + detail;
     standalone_startup_stage(message.c_str());
     MessageBoxA(window, message.c_str(), "Dark Reign - Video Error", MB_OK | MB_ICONERROR);
 #else

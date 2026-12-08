@@ -28,10 +28,15 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
                                     int drawable_w, int drawable_h) noexcept;
 #endif
 
-#ifndef _WIN32
+#ifdef DARKREIGN_PORTMASTER
 struct GlesFunctions;
 const char* GlesVertexShaderSource() noexcept;
 const char* GlesFragmentShaderSource() noexcept;
+#else
+// Desktop OpenGL 3.3 core (Windows).
+struct DesktopFunctions;
+const char* DesktopVertexShaderSource() noexcept;
+const char* DesktopFragmentShaderSource() noexcept;
 #endif
 
 // The window owner calls all presenter operations on its own thread.
@@ -56,11 +61,16 @@ private:
     unsigned texture_ = 0;
     int width_ = 0;
     int height_ = 0;
-#ifndef _WIN32
+#ifdef DARKREIGN_PORTMASTER
     GlesFunctions* gles_ = nullptr;
     unsigned program_ = 0;
     int position_location_ = -1;
     int uv_location_ = -1;
+#else
+    DesktopFunctions* gl_ = nullptr;
+    unsigned program_ = 0;
+    unsigned vertex_array_ = 0;
+    unsigned vertex_buffer_ = 0;
 #endif
     int swap_interval_ = 0;
 };

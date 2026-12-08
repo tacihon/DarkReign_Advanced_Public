@@ -91,49 +91,61 @@ std::uint32_t read32(const unsigned char* p) noexcept {
     return read16(p) | static_cast<std::uint32_t>(read16(p + 2)) << 16;
 }
 
-std::size_t wave_extent(const void* source, std::size_t size) noexcept {
-    if (!source || size < 12 || size > max_wave_bytes) return 0;
+// Validated PCM payload of a stock RIFF WAVE. Many stock effects carry LIST or
+// cue chunks after their samples; SDL3_mixer rejects a RIFF cut short there, so
+// the samples are handed over raw with the format read here.
+struct WavePcm {
+    const unsigned char* data{};
+    std::size_t bytes{};
+    SDL_AudioSpec spec{};
+};
+
+bool parse_wave(const void* source, std::size_t size, WavePcm& pcm) noexcept {
+    if (!source || size < 12 || size > max_wave_bytes) return false;
     const auto* bytes = static_cast<const unsigned char*>(source);
-    if (std::memcmp(bytes, "RIFF", 4) || std::memcmp(bytes + 8, "WAVE", 4)) return 0;
+    if (std::memcmp(bytes, "RIFF", 4) || std::memcmp(bytes + 8, "WAVE", 4)) return false;
     const std::uint64_t end = std::uint64_t{read32(bytes + 4)} + 8;
     if (end < 12 || (end != size &&
-        !((end & 1) && end + 1 == size && bytes[size - 1] == 0))) return 0;
+        !((end & 1) && end + 1 == size && bytes[size - 1] == 0))) return false;
 
-    unsigned stride = 0, rate = 0;
+    unsigned stride = 0, rate = 0, channels = 0, bits = 0;
     for (std::size_t pos = 12; end - pos >= 8;) {
         const auto* chunk = bytes + pos;
         const auto count = read32(chunk + 4);
         pos += 8;
-        if (count > end - pos) return 0;
+        if (count > end - pos) return false;
         if (!std::memcmp(chunk, "fmt ", 4)) {
-            if (stride || count < 16 || read16(bytes + pos) != 1) return 0;
-            const unsigned channels = read16(bytes + pos + 2);
-            const unsigned bits = read16(bytes + pos + 14);
+            if (stride || count < 16 || read16(bytes + pos) != 1) return false;
+            channels = read16(bytes + pos + 2);
+            bits = read16(bytes + pos + 14);
             rate = read32(bytes + pos + 4);
             stride = read16(bytes + pos + 12);
             if ((channels != 1 && channels != 2) || (bits != 8 && bits != 16) ||
                 rate < 8000 || rate > 48000 || stride != channels * bits / 8 ||
-                read32(bytes + pos + 8) != rate * stride) return 0;
+                read32(bytes + pos + 8) != rate * stride) return false;
         } else if (!std::memcmp(chunk, "data", 4)) {
-            if (!stride || !count || count % stride) return 0;
+            if (!stride || !count || count % stride) return false;
             const auto samples = std::uint64_t{count / stride};
             const auto output = (samples * static_cast<unsigned>(device_rate) + rate - 1) / rate;
-            // SDL owns conversion to the mixer rate. Limit its worst-case
-            // intermediate buffer, not only the final sample count.
+            // Limit the worst-case conversion to the mixer rate, not only the
+            // final sample count.
             const auto worst = samples * (static_cast<unsigned>(device_rate) / rate + 2);
-            if (4 * output > max_decoded_bytes || 8 * worst > max_conversion_bytes) return 0;
+            if (4 * output > max_decoded_bytes || 8 * worst > max_conversion_bytes) return false;
             // Ignore stock bytes beyond the first bounded PCM payload rather
-            // than interpreting them as a second RIFF chunk. SDL accepts RIFF
-            // input limited at the end of its sample data.
-            return pos + count;
+            // than interpreting them as a second RIFF chunk.
+            pcm.data = bytes + pos;
+            pcm.bytes = count;
+            pcm.spec = {bits == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16LE, static_cast<int>(channels),
+                        static_cast<int>(rate)};
+            return true;
         }
         pos += count;
         if (count & 1) {
-            if (pos == end) return 0;
+            if (pos == end) return false;
             ++pos;
         }
     }
-    return 0;
+    return false;
 }
 
 // Plays `track` from the start. loops: -1 repeats forever, 0 plays once.
@@ -237,11 +249,10 @@ std::uint32_t milliseconds() noexcept { return static_cast<std::uint32_t>(SDL_Ge
 bool start_voice(int channel, const void* wav, std::size_t size, int plays, int volume, int pan) {
     if (!audio_open || channel < 0 || channel >= voice_count || plays < 0)
         return fail("Invalid game audio voice or loop count");
-    const auto extent = wave_extent(wav, size);
-    if (!extent) return fail("Invalid, unsupported or oversized PCM WAVE");
-    auto* input = SDL_IOFromConstMem(wav, extent);
-    if (!input) return fail("SDL PCM stream: ", SDL_GetError());
-    auto* audio = MIX_LoadAudio_IO(mixer, input, true, true);
+    WavePcm pcm;
+    if (!parse_wave(wav, size, pcm)) return fail("Invalid, unsupported or oversized PCM WAVE");
+    // The mixer copies the samples; the engine may reuse its cache buffer.
+    auto* audio = MIX_LoadRawAudio(mixer, pcm.data, pcm.bytes, &pcm.spec);
     if (!audio) return fail("SDL_mixer load PCM: ", SDL_GetError());
     SDL_AudioSpec format{};
     const auto frames = MIX_GetAudioDuration(audio);

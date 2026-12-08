@@ -2,7 +2,7 @@
 
 #pragma warning(push, 3)
 #include <SDL3/SDL.h>
-#ifdef _WIN32
+#ifndef DARKREIGN_PORTMASTER
 #include <SDL3/SDL_opengl.h>
 #else
 #define SDL_USE_BUILTIN_OPENGL_DEFINITIONS
@@ -18,14 +18,12 @@
 #include <algorithm>
 #include <cmath>
 #endif
-#ifndef _WIN32
 #include <new>
-#endif
 
 namespace dk::video_gl {
 namespace {
 
-#ifdef _WIN32
+#ifndef DARKREIGN_PORTMASTER
 const char* GlString(GLenum name) {
     const auto* value = reinterpret_cast<const char*>(glGetString(name));
     return value ? value : "(unavailable)";
@@ -84,7 +82,7 @@ bool IsDesktopVersionSupported(const char* version) noexcept {
         if (third.ec != std::errc{} || release < 0) return false;
         suffix = third.ptr;
     }
-    return (suffix == end || *suffix == ' ') && (major > 2 || (major == 2 && minor >= 1));
+    return (suffix == end || *suffix == ' ') && (major > 3 || (major == 3 && minor >= 3));
 }
 
 Viewport FitViewport(int frame_w, int frame_h, int drawable_w, int drawable_h) noexcept {
@@ -121,16 +119,86 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
 }
 #endif
 
-#ifdef _WIN32
+#ifndef DARKREIGN_PORTMASTER
+// Desktop OpenGL 3.3 core presenter. GL 1.1 entry points come from the system
+// library; everything newer is resolved through SDL once the context exists.
+#define DK_DESKTOP_GL_FUNCTIONS(X) \
+    X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLCREATESHADERPROC, glCreateShader) \
+    X(PFNGLSHADERSOURCEPROC, glShaderSource) X(PFNGLCOMPILESHADERPROC, glCompileShader) \
+    X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) \
+    X(PFNGLCREATEPROGRAMPROC, glCreateProgram) X(PFNGLATTACHSHADERPROC, glAttachShader) \
+    X(PFNGLBINDATTRIBLOCATIONPROC, glBindAttribLocation) X(PFNGLLINKPROGRAMPROC, glLinkProgram) \
+    X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) \
+    X(PFNGLDELETESHADERPROC, glDeleteShader) X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) \
+    X(PFNGLUSEPROGRAMPROC, glUseProgram) X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
+    X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) \
+    X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) \
+    X(PFNGLGENBUFFERSPROC, glGenBuffers) X(PFNGLBINDBUFFERPROC, glBindBuffer) \
+    X(PFNGLBUFFERDATAPROC, glBufferData) X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
+    X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
+    X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)
+
+struct DesktopFunctions {
+#define MEMBER(type, name) type name = nullptr;
+    DK_DESKTOP_GL_FUNCTIONS(MEMBER)
+#undef MEMBER
+};
+
+namespace {
+
+constexpr GLuint kPositionAttribute = 0;
+constexpr GLuint kUvAttribute = 1;
+
+GLuint CompileDesktopShader(const DesktopFunctions& api, GLenum kind, const char* text, std::string& error) {
+    const auto shader = api.glCreateShader(kind);
+    if (!shader) {
+        error = "glCreateShader failed";
+        return 0;
+    }
+    api.glShaderSource(shader, 1, &text, nullptr);
+    api.glCompileShader(shader);
+    GLint good{};
+    api.glGetShaderiv(shader, GL_COMPILE_STATUS, &good);
+    if (good) return shader;
+    char log[1024]{};
+    api.glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+    error = std::string("GLSL 330 shader compilation failed: ") + log;
+    api.glDeleteShader(shader);
+    return 0;
+}
+
+} // namespace
+
+const char* DesktopVertexShaderSource() noexcept {
+    return "#version 330 core\n"
+           "layout(location = 0) in vec2 a_position;\n"
+           "layout(location = 1) in vec2 a_uv;\n"
+           "out vec2 v_uv;\n"
+           "void main() {\n"
+           "    v_uv = a_uv;\n"
+           "    gl_Position = vec4(a_position, 0.0, 1.0);\n"
+           "}\n";
+}
+
+const char* DesktopFragmentShaderSource() noexcept {
+    return "#version 330 core\n"
+           "in vec2 v_uv;\n"
+           "uniform sampler2D u_frame;\n"
+           "out vec4 o_color;\n"
+           "void main() {\n"
+           "    o_color = vec4(texture(u_frame, v_uv).rgb, 1.0);\n"
+           "}\n";
+}
+
 bool Presenter::RequestAttributes(std::string& error) {
     constexpr struct {
         SDL_GLAttr attribute;
         int value;
         const char* name;
     } attributes[] = {
-        {SDL_GL_CONTEXT_MAJOR_VERSION, 2, "major version"},
-        {SDL_GL_CONTEXT_MINOR_VERSION, 1, "minor version"},
-        {SDL_GL_CONTEXT_PROFILE_MASK, 0, "profile"},
+        {SDL_GL_CONTEXT_MAJOR_VERSION, 3, "major version"},
+        {SDL_GL_CONTEXT_MINOR_VERSION, 3, "minor version"},
+        {SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "profile"},
         {SDL_GL_CONTEXT_FLAGS, 0, "context flags"},
         {SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0, "context sharing"},
         {SDL_GL_RED_SIZE, 8, "red bits"},
@@ -155,6 +223,7 @@ SDL_Window* Presenter::CreateGlWindow(const char* title, int width, int height,
                                       std::uint64_t flags, std::string& error) {
     if (!RequestAttributes(error)) return nullptr;
 
+#ifdef _WIN32
     // An explicit system path bypasses SDL_OPENGL_LIBRARY and application-
     // local renderer DLLs. Windows supplies the WGL front end and its driver.
     wchar_t directory[MAX_PATH]{};
@@ -173,83 +242,144 @@ SDL_Window* Presenter::CreateGlWindow(const char* title, int width, int height,
         error = std::string("SDL_GL_LoadLibrary (system opengl32.dll): ") + SDL_GetError();
         return nullptr;
     }
+#endif
     auto* window = CreateCenteredWindow(title, width, height, flags);
     if (!window) error = std::string("SDL_CreateWindow (SDL_WINDOW_OPENGL): ") + SDL_GetError();
+#ifdef _WIN32
     SDL_GL_UnloadLibrary(); // The window retains its own SDL reference on success.
+#endif
     return window;
 }
 
 bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) {
+    if (context_) Close();
     context_ = SDL_GL_CreateContext(window);
     if (!context_) {
-        error = std::string("SDL_GL_CreateContext: ") + SDL_GetError();
+        error = std::string("SDL_GL_CreateContext (OpenGL 3.3 core): ") + SDL_GetError();
         return false;
     }
     window_ = window;
-    if (!SDL_GL_MakeCurrent(window_, Context(context_))) {
-        error = std::string("SDL_GL_MakeCurrent: ") + SDL_GetError();
+    const auto fail = [&]() {
         Close();
         return false;
+    };
+    if (!SDL_GL_MakeCurrent(window_, Context(context_))) {
+        error = std::string("SDL_GL_MakeCurrent: ") + SDL_GetError();
+        return fail();
     }
 
     const std::string version = GlString(GL_VERSION);
-    if (!IsDesktopVersionSupported(version.c_str())) {
-        error = "GL_VERSION=" + version + ": desktop OpenGL 2.1 or later is required";
-        if (const auto code = glGetError(); code != GL_NO_ERROR) error += " (" + GlError(code) + ")";
-        Close();
-        return false;
+    GLint major{}, minor{}, profile{};
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
+    if (glGetError() != GL_NO_ERROR || major < 3 || (major == 3 && minor < 3) ||
+        !IsDesktopVersionSupported(version.c_str())) {
+        error = "GL_VERSION=" + version + ": desktop OpenGL 3.3 or later is required";
+        return fail();
     }
 
-    // A newer core context can report a sufficient version but reject these
-    // fixed-function operations. Probe them before accepting the window.
-    GLboolean double_buffered = GL_FALSE;
-    GLint red{}, green{}, blue{};
-    glGetBooleanv(GL_DOUBLEBUFFER, &double_buffered);
-    glGetIntegerv(GL_RED_BITS, &red);
-    glGetIntegerv(GL_GREEN_BITS, &green);
-    glGetIntegerv(GL_BLUE_BITS, &blue);
-    glDrawBuffer(GL_BACK);
+    gl_ = new (std::nothrow) DesktopFunctions;
+    if (!gl_) {
+        error = "Could not allocate the OpenGL function table";
+        return fail();
+    }
+    auto& api = *gl_;
+#define LOAD(type, name)                                                              \
+    api.name = reinterpret_cast<type>(SDL_GL_GetProcAddress(#name));                  \
+    if (!api.name) { error = "Missing OpenGL 3.3 entry point " #name; return fail(); }
+    DK_DESKTOP_GL_FUNCTIONS(LOAD)
+#undef LOAD
+
+    const auto vertex = CompileDesktopShader(api, GL_VERTEX_SHADER, DesktopVertexShaderSource(), error);
+    if (!vertex) return fail();
+    const auto fragment = CompileDesktopShader(api, GL_FRAGMENT_SHADER, DesktopFragmentShaderSource(), error);
+    if (!fragment) {
+        api.glDeleteShader(vertex);
+        return fail();
+    }
+    program_ = api.glCreateProgram();
+    api.glAttachShader(program_, vertex);
+    api.glAttachShader(program_, fragment);
+    api.glBindAttribLocation(program_, kPositionAttribute, "a_position");
+    api.glBindAttribLocation(program_, kUvAttribute, "a_uv");
+    api.glLinkProgram(program_);
+    api.glDeleteShader(vertex);
+    api.glDeleteShader(fragment);
+    GLint linked{};
+    api.glGetProgramiv(program_, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        char log[1024]{};
+        api.glGetProgramInfoLog(program_, sizeof(log), nullptr, log);
+        error = std::string("GLSL 330 program link failed: ") + log;
+        return fail();
+    }
+
+    // One full-screen strip: x, y, u, v. Texture row 0 is the top of the frame.
+    constexpr GLfloat quad[]{
+        -1.0f, 1.0f, 0.0f, 0.0f,
+        -1.0f, -1.0f, 0.0f, 1.0f,
+        1.0f, 1.0f, 1.0f, 0.0f,
+        1.0f, -1.0f, 1.0f, 1.0f,
+    };
+    api.glGenVertexArrays(1, &vertex_array_);
+    api.glBindVertexArray(vertex_array_);
+    api.glGenBuffers(1, &vertex_buffer_);
+    api.glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
+    api.glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    constexpr GLsizei stride = 4 * sizeof(GLfloat);
+    api.glEnableVertexAttribArray(kPositionAttribute);
+    api.glVertexAttribPointer(kPositionAttribute, 2, GL_FLOAT, GL_FALSE, stride, nullptr);
+    api.glEnableVertexAttribArray(kUvAttribute);
+    api.glVertexAttribPointer(kUvAttribute, 2, GL_FLOAT, GL_FALSE, stride,
+                              reinterpret_cast<const void*>(2 * sizeof(GLfloat)));
+    api.glUseProgram(program_);
+    api.glUniform1i(api.glGetUniformLocation(program_, "u_frame"), 0);
+    api.glActiveTexture(GL_TEXTURE0);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
-    glDisable(GL_LIGHTING);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DITHER);
-    glDisable(GL_MULTISAMPLE);
-    glEnable(GL_TEXTURE_2D);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
-    glMatrixMode(GL_TEXTURE);
-    glLoadIdentity();
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
-    glBegin(GL_QUADS);
-    glEnd();
-    const auto code = glGetError();
-    if (code != GL_NO_ERROR || !double_buffered || red < 8 || green < 8 || blue < 8) {
-        error = "GL_VERSION=" + version + ": compatibility/double-buffered RGB8 setup failed";
+
+    GLint double_buffered{}, red{}, green{}, blue{};
+    SDL_GL_GetAttribute(SDL_GL_DOUBLEBUFFER, &double_buffered);
+    SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &red);
+    SDL_GL_GetAttribute(SDL_GL_GREEN_SIZE, &green);
+    SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE, &blue);
+    if (const auto code = glGetError(); code != GL_NO_ERROR || !double_buffered ||
+        red < 8 || green < 8 || blue < 8) {
+        error = "GL_VERSION=" + version + ": double-buffered RGB8 OpenGL 3.3 setup failed";
         if (code != GL_NO_ERROR) error += " (" + GlError(code) + ")";
-        Close();
-        return false;
+        return fail();
     }
 
     SDL_GL_SetSwapInterval(1);
     swap_interval_ = QuerySwapInterval();
+    const bool core = (profile & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
     info = std::string("OpenGL vendor=") + GlString(GL_VENDOR) + " renderer=" + GlString(GL_RENDERER) +
-           " version=" + version + " swap interval=" + std::to_string(swap_interval_);
+           " version=" + version + (core ? " (core)" : " (compatibility)") +
+           " swap interval=" + std::to_string(swap_interval_);
     return true;
 }
 
 void Presenter::Close() {
-    if (!context_) return;
-    // Normally this context stays current for the lifetime of the window.
-    // Deleting the context also frees its objects if it cannot be rebound.
-    if (SDL_GL_GetCurrentContext() == context_ || SDL_GL_MakeCurrent(window_, Context(context_))) {
-        ReleaseFrame();
+    if (context_) {
+        // Normally this context stays current for the lifetime of the window.
+        // Deleting the context also frees its objects if it cannot be rebound.
+        if (gl_ && (SDL_GL_GetCurrentContext() == context_ ||
+                    SDL_GL_MakeCurrent(window_, Context(context_)))) {
+            ReleaseFrame();
+            auto& api = *gl_;
+            if (vertex_buffer_ && api.glDeleteBuffers) api.glDeleteBuffers(1, &vertex_buffer_);
+            if (vertex_array_ && api.glDeleteVertexArrays) api.glDeleteVertexArrays(1, &vertex_array_);
+            if (program_ && api.glDeleteProgram) api.glDeleteProgram(program_);
+        }
+        SDL_GL_DestroyContext(Context(context_));
     }
-    SDL_GL_DestroyContext(Context(context_));
-    texture_ = 0;
+    delete gl_;
+    gl_ = nullptr;
+    texture_ = program_ = vertex_array_ = vertex_buffer_ = 0;
     width_ = height_ = 0;
     context_ = nullptr;
     window_ = nullptr;
@@ -258,8 +388,8 @@ void Presenter::Close() {
 
 bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& error) {
     ReleaseFrame();
-    if (!context_ || SDL_GL_GetCurrentContext() != context_) {
-        error = "frame texture allocation: desktop OpenGL context is not current";
+    if (!gl_ || SDL_GL_GetCurrentContext() != context_) {
+        error = "frame texture allocation: OpenGL context is not current";
         return false;
     }
     GLint max_size{};
@@ -273,6 +403,7 @@ bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& e
     }
 
     const GLint filter = linear ? GL_LINEAR : GL_NEAREST;
+    gl_->glActiveTexture(GL_TEXTURE0);
     glGenTextures(1, &texture_);
     glBindTexture(GL_TEXTURE_2D, texture_);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
@@ -294,32 +425,27 @@ bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& e
 }
 
 void Presenter::ReleaseFrame() {
-    if (texture_ && SDL_GL_GetCurrentContext() == context_) glDeleteTextures(1, &texture_);
+    if (texture_ && gl_ && SDL_GL_GetCurrentContext() == context_) glDeleteTextures(1, &texture_);
     texture_ = 0;
     width_ = height_ = 0;
 }
 
 bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_height, std::string* error) {
-    if (!texture_ || !argb || viewport.w <= 0 || viewport.h <= 0 ||
+    if (!gl_ || !texture_ || !argb || viewport.w <= 0 || viewport.h <= 0 ||
         SDL_GL_GetCurrentContext() != context_) {
         if (error) *error = "frame draw: no usable texture, drawable or current OpenGL context";
         return false;
     }
+    auto& api = *gl_;
+    api.glUseProgram(program_);
+    api.glBindVertexArray(vertex_array_);
+    api.glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture_);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width_, height_, GL_BGRA, GL_UNSIGNED_BYTE, argb);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glViewport(viewport.x, drawable_height - viewport.y - viewport.h, viewport.w, viewport.h);
-    glBegin(GL_QUADS);
-    glTexCoord2i(0, 0);
-    glVertex2i(-1, 1);
-    glTexCoord2i(0, 1);
-    glVertex2i(-1, -1);
-    glTexCoord2i(1, 1);
-    glVertex2i(1, -1);
-    glTexCoord2i(1, 0);
-    glVertex2i(1, 1);
-    glEnd();
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     const auto code = glGetError();
     if (code == GL_NO_ERROR) return true;
     if (error) *error = "frame upload/draw: " + GlError(code);
@@ -328,7 +454,7 @@ bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_
 
 bool Presenter::Swap(std::string* error) {
     if (!context_ || SDL_GL_GetCurrentContext() != context_) {
-        if (error) *error = "frame swap: desktop OpenGL context is not current";
+        if (error) *error = "frame swap: OpenGL context is not current";
         return false;
     }
     if (SDL_GL_SwapWindow(window_)) return true;

@@ -25,6 +25,8 @@ Future goals:
 
 This repository is a fork of **[DragDay7/DarkReign](https://github.com/DragDay7/DarkReign)**. All of the work reconstructing the original v1.4 engine in C++ / SDL2 / OpenGL comes from DragDay7's project.
 
+This fork has since moved the Windows build to **SDL3 / SDL3_mixer** and an **OpenGL 3.3 core** presenter.
+
 - Preserving the original v1.4 experience faithfully is the role of DragDay7's repository; this repository adds improvements on top of it.
 - Changes that also help the original project, such as bug fixes and compatibility work, are contributed back to DragDay7's repository separately.
 
@@ -52,7 +54,7 @@ Then run `dkreign_Advanced.exe` from the play folder.
 
 ### Display & runtime options
 
-Requires a desktop OpenGL 2.1+ driver.
+Requires a desktop OpenGL 3.3+ driver (core profile).
 
 - **Window & resolution:** Starts in a resizable 640×480 window by default. Press `Alt+Enter` to toggle borderless fullscreen.
 - **CLI flags:** `--scale=1..4` (window size multiplier and gameplay pixel scale), `--fullscreen`, `--windowed`, `--borderless`, `--linear`, `--nearest`, `--no-mouse-capture`.

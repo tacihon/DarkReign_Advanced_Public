@@ -49,20 +49,20 @@ bool Pixel(int x, int top_y, int drawable_height, unsigned rgb, int tolerance = 
     return false;
 }
 
-bool Readback(bool& core_available) {
+bool Readback() {
     std::string info, error;
     const Window window{Presenter::CreateGlWindow("Dark Reign GL readback", 116, 101, SDL_WINDOW_HIDDEN, error)};
     Context context;
     if (!window.handle || !context.Open(window.handle, info, error)) {
-        std::fprintf(stderr, "BLOCKED: desktop OpenGL 2.1+ window/context required: %s\n", error.c_str());
+        std::fprintf(stderr, "BLOCKED: desktop OpenGL 3.3 core window/context required: %s\n", error.c_str());
         return false;
     }
     std::puts(info.c_str());
-    using GetWglExtensions = const char* (WINAPI*)(HDC);
-    const auto get_extensions = reinterpret_cast<GetWglExtensions>(SDL_GL_GetProcAddress("wglGetExtensionsStringARB"));
-    const auto* extensions = get_extensions ? get_extensions(wglGetCurrentDC()) : nullptr;
-    core_available = extensions && std::strstr(extensions, "WGL_ARB_create_context_profile") &&
-                     SDL_GL_GetProcAddress("wglCreateContextAttribsARB");
+    GLint major{}, minor{}, profile{};
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
+    REQUIRE((major > 3 || (major == 3 && minor >= 3)) && (profile & GL_CONTEXT_CORE_PROFILE_BIT));
     const auto original_context = SDL_GL_GetCurrentContext();
     int w{}, h{};
     SDL_GetWindowSizeInPixels(window.handle, &w, &h);
@@ -104,26 +104,23 @@ bool Readback(bool& core_available) {
     return true;
 }
 
-bool Refusal(bool core_available) {
+bool Refusal() {
+    // A context below 3.3 must be refused at creation, before any drawing.
     std::string info, error;
-    const Window window{core_available ?
-        Presenter::CreateGlWindow("Dark Reign GL refusal", 64, 64, SDL_WINDOW_HIDDEN, error) :
-        SDL_CreateWindow("Dark Reign GL refusal", 64, 64, SDL_WINDOW_HIDDEN)};
+    const Window window{SDL_CreateWindow("Dark Reign GL refusal", 64, 64, SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL)};
     REQUIRE(window.handle);
-    if (core_available) {
-        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3));
-        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3));
-        REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE));
-    }
+    REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2));
+    REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1));
+    REQUIRE(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0));
     Context context;
     const bool opened = context.Open(window.handle, info, error);
-    REQUIRE(!opened && !context.HasFrame() && !SDL_GL_GetCurrentContext());
-    REQUIRE(info.empty());
-    // A 2.1-only driver can refuse the core context at creation. If a core
-    // context is created, the fixed-function capability probe must reject it.
-    REQUIRE(error.find("compatibility/double-buffered RGB8 setup failed") != std::string::npos ||
-            error.starts_with("SDL_GL_CreateContext: "));
-    std::printf("Refusal: %s\n", error.c_str());
+    // Drivers may hand back a newer compatibility context for a 2.1 request.
+    // The presenter then works; otherwise it must report the 3.3 requirement.
+    if (!opened) {
+        REQUIRE(!context.HasFrame() && !SDL_GL_GetCurrentContext() && info.empty());
+        REQUIRE(error.find("3.3") != std::string::npos);
+    }
+    std::printf("Legacy request: %s\n", opened ? info.c_str() : error.c_str());
     return true;
 }
 
@@ -286,8 +283,7 @@ int main() {
         std::fprintf(stderr, "BLOCKED: SDL video initialization: %s\n", SDL_GetError());
         return 1;
     }
-    bool core_available = false;
-    const bool presenter_passed = Readback(core_available) && Refusal(core_available);
+    const bool presenter_passed = Readback() && Refusal();
     SDL_Quit();
     return presenter_passed && VideoLifecycle() && CheckWindowMode({}) &&
            CheckWindowMode({.fullscreen = true}) &&

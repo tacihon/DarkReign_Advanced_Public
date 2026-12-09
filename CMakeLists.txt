@@ -423,11 +423,17 @@ add_executable(re-dynamic-viewport-tests tests/re_dynamic_viewport_tests.cpp)
 target_link_libraries(re-dynamic-viewport-tests PRIVATE darkreign-engine darkreign-instant-objects
     darkreign-editor-objects)
 
+add_executable(dr-asset-dump tools/dr_asset_dump.cpp src/re/dk_data.cpp)
+target_include_directories(dr-asset-dump PRIVATE src/re)
+target_compile_definitions(dr-asset-dump PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+
 add_executable(re-standalone-data-tests
     tests/re_standalone_data_tests.cpp src/re/dk_data.cpp src/re/dk_imports.cpp src/re/dk_platform.cpp
     src/re/debug.cpp src/re/genllist.cpp)
 target_include_directories(re-standalone-data-tests PRIVATE src/re)
 target_link_libraries(re-standalone-data-tests PRIVATE darkreign-anet ws2_32 winmm dbghelp)
+
+
 
 get_property(project_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target IN LISTS project_targets)

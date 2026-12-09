@@ -1553,7 +1553,10 @@ void IGI_SetupZonesMenuMfd() {
         item.value = 0;
         IGI_SliderSetUserValue(zone, value, notify);
     };
-    volume_slider(0x50, &::dk::IGI_ZHandlerMESOUN, &::dk::IGI_ChangeDigitalVolume, 0x69, 0x77, 0x7F, static_cast<std::uint16_t>(::dk::tactics_settings.digital_volume), 1);
+    // Advanced: the sliders start at the volumes playing now (kept across missions,
+    // loads and restarts in dkreign_Advanced.ini [Sound]) and change nothing by themselves.
+    volume_slider(0x50, &::dk::IGI_ZHandlerMESOUN, &::dk::IGI_ChangeDigitalVolume, 0x69, 0x77, 0x7F,
+                  static_cast<std::uint16_t>(Sound_GetDigitalVolume()), 0);
     IGI_SetZoneEnabled(0x50, Sound_DigitalOn());
     volume_slider(0x51, &::dk::IGI_ZHandlerMEMUSI, &::dk::IGI_ChangeMusicVolume, 0x81, 0x8F, 0x7F,
                   static_cast<std::uint16_t>(Sound_GetCdVolume()), 0);
@@ -2692,6 +2695,21 @@ void constrain_minimap_frame(bool recheck_bottom = false) {
 
 } // namespace
 
+namespace {
+// Advanced: what a minimap click points at - a visible enemy unit or building on
+// that tile, never one of the player's own or an ally's.
+UNIT* minimap_enemy_unit() {
+    auto* unit = click_unit();
+    if (!unit || Team_GetRelation(view_team(), unit->team) != 1) return nullptr;
+    return Fog_Visible(unit->tile_x, unit->tile_y, view_team()) ? unit : nullptr;
+}
+BUILDING* minimap_enemy_building() {
+    auto* building = click_building();
+    if (!building || Team_GetRelation(view_team(), building->team) != 1) return nullptr;
+    return Fog_Visible(building->tile_x, building->tile_y, view_team()) ? building : nullptr;
+}
+} // namespace
+
 void IGI_ZHandlerAPMINI(int event) {
     auto& operation = current_operation();
     auto& dragging = ::dk::igi_input.dragging;
@@ -2724,7 +2742,7 @@ void IGI_ZHandlerAPMINI(int event) {
                 const int y = (static_cast<std::uint16_t>(IGI_GetMMX(::dk::igi_input.mouse_y)) - 9) * 24;
                 if (x != ::dk::view_pixel_origin.x || y != ::dk::view_pixel_origin.y) Map_ScrollTo(x, y);
                 constrain_minimap_frame();
-            } else if (mouse_moved_from_origin(3)) dragging = 1;
+            } else if (mouse_moved_from_origin(action_mode() ? 8 : 3)) dragging = 1; // an order click may wobble
         }
     } else if (event == 2) {
         switch (mouse_event_flags()) {
@@ -2734,9 +2752,14 @@ void IGI_ZHandlerAPMINI(int event) {
                 start_scroll_drag(0x24, operation, 3);
             else if (action_mode() != 0) set_action(0);
             else if (auto* unit = first_selected_unit()) {
-                // Advanced (StarCraft scheme): right click on the minimap moves.
+                // Advanced (StarCraft scheme): right click on the minimap attacks a visible
+                // enemy there, otherwise moves.
                 play_unit_sound<true>(unit);
-                Orders_QueueMove(view_team(), &selected_units(), click_x(), click_y(), false);
+                if (auto* target = minimap_enemy_unit())
+                    Orders_QueueFireAtUnit(view_team(), &selected_units(), target->id, 0);
+                else if (auto* building = minimap_enemy_building())
+                    Orders_QueueFireAtBuilding(view_team(), &selected_units(), building->id, 0);
+                else Orders_QueueMove(view_team(), &selected_units(), click_x(), click_y(), false);
             }
             break;
         case 0x40:
@@ -2764,8 +2787,10 @@ void IGI_ZHandlerAPMINI(int event) {
                 if (auto* unit = first_selected_unit()) {
                     play_unit_sound<true>(unit);
                     const int fire = click_fire_mode();
-                    if (auto* target = click_unit()) Orders_QueueFireAtUnit(view_team(), &selected_units(), target->id, fire);
-                    else if (auto* building = click_building())
+                    // Advanced: only a visible enemy under the minimap click is a target (a
+                    // minimap pixel is a whole tile, so own units there are not meant).
+                    if (auto* target = minimap_enemy_unit()) Orders_QueueFireAtUnit(view_team(), &selected_units(), target->id, fire);
+                    else if (auto* building = minimap_enemy_building())
                         Orders_QueueFireAtBuilding(view_team(), &selected_units(), building->id, fire);
                     else if (action_mode() == 3 && adv::SinglePlayer())
                         Orders_QueueMove(view_team(), &selected_units(), click_x(), click_y(), adv::kAttackMoveMode);
@@ -5386,10 +5411,12 @@ void IGI_SetViewTeamResource(int resource) {
 
 void IGI_ChangeDigitalVolume(std::uint16_t volume) {
     Sound_SetDigitalVolume(volume & 0xFFFF);
+    adv::SetInt("Sound", "EffectsVolume", Sound_GetDigitalVolume());
 }
 
 void IGI_ChangeMusicVolume(std::uint16_t volume) {
     Sound_SetCdVolume(volume & 0xFFFF);
+    if (Sound_RedbookOn()) adv::SetInt("Sound", "MusicVolume", Sound_GetCdVolume());
 }
 
 void IGI_ChangeGameSpeed(std::uint16_t speed) {

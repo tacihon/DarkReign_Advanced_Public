@@ -48,7 +48,15 @@ void free_global_info() {
 }
 
 void save_user_settings() {
-    if (Sound_DigitalOn()) ::dk::tactics_settings.digital_volume = 1U + static_cast<unsigned>(Sound_GetDigitalVolume());
+    // Advanced: the volumes are the player's, not the mission's: kept as they are
+    // (the stock "+1" here raised the sound volume by one on every mission or load)
+    // and written to dkreign_Advanced.ini [Sound].
+    if (Sound_DigitalOn()) {
+        ::dk::tactics_settings.digital_volume = static_cast<unsigned>(Sound_GetDigitalVolume());
+        adv::SetInt("Sound", "EffectsVolume", Sound_GetDigitalVolume());
+    }
+    if (Sound_RedbookOn()) adv::SetInt("Sound", "MusicVolume", Sound_GetCdVolume());
+    adv::Save();
     ::dk::tactics_settings.scroll_speed = static_cast<std::uint16_t>(::dk::igi_shared.scroll_speed + 1U);
 }
 

@@ -1,4 +1,5 @@
 #include "tactics.h"
+#include "adv_settings.h"
 #ifdef DARKREIGN_PORTMASTER
 #include "handheld_input.h"
 #include <cmath>
@@ -742,6 +743,9 @@ void Tactics_InitBaseSystem() {
     Textfile_SetPackClass(&tactics_pack_classes[4]);
     MLString_SetPackClass(&tactics_pack_classes[4]);
     Sound_Init(digital_enabled(), redbook_enabled());
+    // Advanced: the player's sound and music volumes (dkreign_Advanced.ini [Sound]).
+    if (const int volume = adv::GetInt("Sound", "EffectsVolume", -1, 0, 127); volume >= 0) Sound_SetDigitalVolume(volume);
+    if (const int volume = adv::GetInt("Sound", "MusicVolume", -1, 0, 127); volume >= 0) Sound_SetCdVolume(volume);
     Sound_SetPackClass(&tactics_pack_classes[0], &tactics_pack_classes[1]);
     Sound_SetMaxCache(std::bit_cast<int>(static_cast<unsigned>(sound_cache_kb()) << 10));
     trace(4, 0x39C, original_data::str_005C5DE8, original_data::str_005C5E0C, sound_cache_kb());

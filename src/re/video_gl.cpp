@@ -501,7 +501,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
         return fail();
     }
 
-    SDL_GL_SetSwapInterval(1);
+    if (!SDL_GL_SetSwapInterval(-1)) SDL_GL_SetSwapInterval(1);
     swap_interval_ = QuerySwapInterval();
     const bool core = (profile & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
     info = std::string("OpenGL vendor=") + GlString(GL_VENDOR) + " renderer=" + GlString(GL_RENDERER) +
@@ -1016,7 +1016,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
         const auto* value = api.glGetString(name);
         return value ? reinterpret_cast<const char*>(value) : "(unavailable)";
     };
-    SDL_GL_SetSwapInterval(1);
+    if (!SDL_GL_SetSwapInterval(-1)) SDL_GL_SetSwapInterval(1);
     swap_interval_ = QuerySwapInterval();
     int drawable_w{}, drawable_h{};
     SDL_GetWindowSizeInPixels(window_, &drawable_w, &drawable_h);

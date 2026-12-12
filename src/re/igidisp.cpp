@@ -67,6 +67,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <iterator>
@@ -180,6 +181,14 @@ inline auto& critical_percent() noexcept { return ::dk::health_thresholds[0]; }
 std::uint8_t scroll_latch_storage{};
 inline auto& scroll_latch() noexcept { return scroll_latch_storage; }
 inline auto& scroll_speed() noexcept { return ::dk::igi_shared.scroll_speed; }
+struct EdgeScrollState {
+    bool initialized = false;
+    std::chrono::steady_clock::time_point last_time{};
+    double accum_x = 0.0;
+    double accum_y = 0.0;
+    double ramp = 0.0;
+};
+EdgeScrollState edge_scroll_state{};
 inline auto& mouse_x() noexcept { return ::dk::igi_shared.mouse_x; }
 inline auto& mouse_y() noexcept { return ::dk::igi_shared.mouse_y; }
 inline auto& display_flags() noexcept { return ::dk::igi_shared.display_flags; }
@@ -2650,28 +2659,88 @@ void IGI_DisplayMainViewDetail() {
 
 void IGI_DoEdgeScroll(int left, int right, int top, int bottom) {
     if (scroll_latch()) return;
-    const int x = view_x(), y = view_y();
+    const auto now = std::chrono::steady_clock::now();
+    double dt = 0.0;
+    if (edge_scroll_state.initialized) {
+        dt = std::chrono::duration<double>(now - edge_scroll_state.last_time).count();
+        // Clamp dt so Alt+Tab, loading stalls, or pause never teleport the camera.
+        dt = std::clamp(dt, 0.0, 0.05);
+    } else {
+        edge_scroll_state.initialized = true;
+    }
+    edge_scroll_state.last_time = now;
+
+    int dir_x = 0;
+    int dir_y = 0;
 #ifdef DARKREIGN_PORTMASTER
     if (!Handheld_StickOwnsPointer())
 #endif
     {
-        if (left >= mouse_x()) Map_ScrollBy(-scroll_speed(), 0);
-        else if (right <= mouse_x()) Map_ScrollBy(scroll_speed(), 0);
-        if (top >= mouse_y()) Map_ScrollBy(0, -scroll_speed());
-        else if (bottom <= mouse_y()) Map_ScrollBy(0, scroll_speed());
+        if (left >= mouse_x()) dir_x = -1;
+        else if (right <= mouse_x()) dir_x = 1;
+        if (top >= mouse_y()) dir_y = -1;
+        else if (bottom <= mouse_y()) dir_y = 1;
     }
     if (!popup()) {
-        if (Key_Pressed(0xCB)) Map_ScrollBy(-scroll_speed(), 0);
-        else if (Key_Pressed(0xCD)) Map_ScrollBy(scroll_speed(), 0);
-        if (Key_Pressed(0xC8)) Map_ScrollBy(0, -scroll_speed());
-        else if (Key_Pressed(0xD0)) Map_ScrollBy(0, scroll_speed());
+        if (Key_Pressed(0xCB)) dir_x = -1;
+        else if (Key_Pressed(0xCD)) dir_x = 1;
+        if (Key_Pressed(0xC8)) dir_y = -1;
+        else if (Key_Pressed(0xD0)) dir_y = 1;
     }
-    if (x == view_x() && y == view_y()) {
+
+    const double base_speed = static_cast<double>(scroll_speed());
+    if ((dir_x == 0 && dir_y == 0) || base_speed <= 0.0) {
+        edge_scroll_state.accum_x = 0.0;
+        edge_scroll_state.accum_y = 0.0;
+        edge_scroll_state.ramp = 0.0;
         ::dk::IGI_SliderUpdateUserValue(83);
-    } else {
-        if (scroll_speed() > 5) scroll_speed() = static_cast<std::uint16_t>((std::min)(50, scroll_speed() + 1));
-        scroll_latch() = 1;
+        return;
     }
+
+    double vx = static_cast<double>(dir_x);
+    double vy = static_cast<double>(dir_y);
+    if (dir_x != 0 && dir_y != 0) {
+        constexpr double kInvSqrt2 = 0.7071067811865475244;
+        vx *= kInvSqrt2;
+        vy *= kInvSqrt2;
+    }
+
+    // Match the classic ~30 FPS scroll pace (1 speed unit = 30 px/sec) smoothly at any Hz.
+    constexpr double kPixelsPerSpeedUnitPerSec = 30.0;
+    const double effective_speed = (std::min)(50.0, base_speed + edge_scroll_state.ramp);
+    const double px_per_sec = effective_speed * kPixelsPerSpeedUnitPerSec;
+
+    if ((dir_x > 0 && edge_scroll_state.accum_x < 0.0) || (dir_x < 0 && edge_scroll_state.accum_x > 0.0) || dir_x == 0) {
+        edge_scroll_state.accum_x = 0.0;
+    }
+    if ((dir_y > 0 && edge_scroll_state.accum_y < 0.0) || (dir_y < 0 && edge_scroll_state.accum_y > 0.0) || dir_y == 0) {
+        edge_scroll_state.accum_y = 0.0;
+    }
+
+    edge_scroll_state.accum_x += vx * px_per_sec * dt;
+    edge_scroll_state.accum_y += vy * px_per_sec * dt;
+
+    const int step_x = static_cast<int>(std::trunc(edge_scroll_state.accum_x));
+    const int step_y = static_cast<int>(std::trunc(edge_scroll_state.accum_y));
+    const int prev_px = ::dk::view_pixel_origin.x;
+    const int prev_py = ::dk::view_pixel_origin.y;
+    if (step_x != 0 || step_y != 0) {
+        edge_scroll_state.accum_x -= static_cast<double>(step_x);
+        edge_scroll_state.accum_y -= static_cast<double>(step_y);
+        Map_ScrollBy(step_x, step_y);
+    }
+
+    const bool moved_x = ::dk::view_pixel_origin.x != prev_px;
+    const bool moved_y = ::dk::view_pixel_origin.y != prev_py;
+    if (step_x != 0 && !moved_x) edge_scroll_state.accum_x = 0.0;
+    if (step_y != 0 && !moved_y) edge_scroll_state.accum_y = 0.0;
+
+    if (base_speed > 5.0 && (moved_x || moved_y || (step_x == 0 && step_y == 0))) {
+        edge_scroll_state.ramp = (std::min)(50.0 - base_speed, edge_scroll_state.ramp + 30.0 * dt);
+    } else if (step_x != 0 || step_y != 0) {
+        edge_scroll_state.ramp = 0.0;
+    }
+    scroll_latch() = 1;
 }
 
 void IGI_DisplayGridOnMap() {
@@ -3239,6 +3308,7 @@ void IGI_InitDisplayInfo() {
     ::dk::igi_button_art[0].height = 22;
     ::dk::igi_button_art[0].source_x = 0;
     scroll_latch() = 0;
+    edge_scroll_state = {};
     ::dk::igi_display_skip = 0;
     ::dk::igi_button_art[0].width = 71;
     ::dk::igi_button_art[0].text_y = 5;

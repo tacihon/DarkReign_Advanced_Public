@@ -82,6 +82,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -2850,6 +2851,16 @@ void IGI_ZHandlerAPMINI(int event) {
 
 namespace {
 
+struct DragScrollState {
+    bool initialized = false;
+    std::chrono::steady_clock::time_point last_time{};
+    double vel_x = 0.0;
+    double vel_y = 0.0;
+    double accum_x = 0.0;
+    double accum_y = 0.0;
+};
+DragScrollState drag_scroll_state{};
+
 void game_view_drag() {
     auto& operation = current_operation();
     auto& dragging = ::dk::igi_input.dragging;
@@ -2861,6 +2872,7 @@ void game_view_drag() {
         if (!in_view) {
             IGI_SetFullScreenMouseBounds();
             operation = 0;
+            drag_scroll_state = {};
             scroll_drag_moved();
             return;
         }
@@ -2869,16 +2881,53 @@ void game_view_drag() {
         const int mx = ::dk::igi_input.mouse_x;
         const int my = ::dk::igi_input.mouse_y;
         if (dragging) {
-            const auto accelerate = [](std::int16_t& velocity, int displacement) {
-                auto speed = static_cast<std::int16_t>(displacement);
-                speed = static_cast<std::int16_t>(speed + speed / 5);
-                if (signed_magnitude(speed) < 20) velocity /= 2;
-                if ((velocity > 0 && speed < 0) || (velocity < 0 && speed > 0)) velocity = 0;
-                velocity = static_cast<std::int16_t>(velocity + speed);
+            const auto now = std::chrono::steady_clock::now();
+            double dt = 0.0;
+            if (drag_scroll_state.initialized) {
+                dt = std::clamp(std::chrono::duration<double>(now - drag_scroll_state.last_time).count(), 0.0, 0.05);
+            } else {
+                drag_scroll_state.initialized = true;
+            }
+            drag_scroll_state.last_time = now;
+
+            const int dx = wrapped_difference(mx, cx);
+            const int dy = wrapped_difference(my, cy);
+            constexpr double kDragGain = 1.2;
+            constexpr double kDecayRate = 18.0; // ~0.55 per 33ms (classic 30 FPS half-life)
+            constexpr double kImpulseGain = 10.0;
+            constexpr double kMaxGlideSpeed = 2400.0;
+            const double decay = std::exp(-kDecayRate * dt);
+            const auto step_axis = [dt, decay](double& vel, double& accum, int disp) {
+                const double direct = static_cast<double>(disp) * kDragGain;
+                if ((vel > 0.0 && direct < 0.0) || (vel < 0.0 && direct > 0.0)) {
+                    vel = 0.0;
+                    accum = 0.0;
+                }
+                vel = std::clamp(vel * decay + direct * kImpulseGain, -kMaxGlideSpeed, kMaxGlideSpeed);
+                if (std::abs(vel) < 1.0 && disp == 0) vel = 0.0;
+                accum += direct + vel * dt;
+                const int step = static_cast<int>(std::trunc(accum));
+                accum -= static_cast<double>(step);
+                return step;
             };
-            accelerate(vx, wrapped_difference(mx, cx));
-            accelerate(vy, wrapped_difference(my, cy));
-            Map_ScrollBy(vx, vy);
+
+            const int prev_px = ::dk::view_pixel_origin.x;
+            const int prev_py = ::dk::view_pixel_origin.y;
+            const int step_x = step_axis(drag_scroll_state.vel_x, drag_scroll_state.accum_x, dx);
+            const int step_y = step_axis(drag_scroll_state.vel_y, drag_scroll_state.accum_y, dy);
+            if (step_x != 0 || step_y != 0) {
+                Map_ScrollBy(step_x, step_y);
+                if (step_x != 0 && ::dk::view_pixel_origin.x == prev_px) {
+                    drag_scroll_state.vel_x = 0.0;
+                    drag_scroll_state.accum_x = 0.0;
+                }
+                if (step_y != 0 && ::dk::view_pixel_origin.y == prev_py) {
+                    drag_scroll_state.vel_y = 0.0;
+                    drag_scroll_state.accum_y = 0.0;
+                }
+            }
+            vx = static_cast<std::int16_t>(std::clamp(drag_scroll_state.vel_x / 30.0, -32000.0, 32000.0));
+            vy = static_cast<std::int16_t>(std::clamp(drag_scroll_state.vel_y / 30.0, -32000.0, 32000.0));
             Mouse_SetPosition(cx, cy);
             constrain_minimap_frame();
         } else if (mouse_moved_from_origin(4)) {
@@ -2887,6 +2936,9 @@ void game_view_drag() {
             Mouse_Hide();
             Mouse_SetPosition(cx, cy);
             vx = vy = 0;
+            drag_scroll_state = {};
+            drag_scroll_state.initialized = true;
+            drag_scroll_state.last_time = std::chrono::steady_clock::now();
             dragging = 1;
         }
     } else if (operation == 1) {

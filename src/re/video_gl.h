@@ -32,6 +32,8 @@ struct PresentOptions {
     float gamma = 1.0f;
     // Contrast Adaptive Sharpening (CAS) strength: 0.0 = off, 1.0 = max.
     float sharpen = 0.0f;
+    // Emissive Bloom intensity: 0.0 = off, 1.0 = max.
+    float bloom = 0.0f;
 };
 
 bool IsDesktopVersionSupported(const char* version) noexcept;
@@ -55,6 +57,8 @@ const char* DesktopVertexShaderSource() noexcept;
 const char* DesktopFragmentShaderSource() noexcept;
 const char* DesktopXbrShaderSource() noexcept;
 const char* DesktopPaletteShaderSource() noexcept;
+const char* DesktopBloomExtractShaderSource() noexcept;
+const char* DesktopBloomBlurShaderSource() noexcept;
 #endif
 
 // The window owner calls all presenter operations on its own thread.
@@ -103,6 +107,15 @@ private:
     unsigned palette_texture_ = 0;
     unsigned index_texture_ = 0;
     unsigned palette_framebuffer_ = 0;
+    unsigned bloom_extract_program_ = 0;
+    unsigned bloom_blur_program_ = 0;
+    unsigned bloom_sampler_ = 0;
+    std::array<unsigned, 2> bloom_textures_{};
+    std::array<unsigned, 2> bloom_framebuffers_{};
+    int bloom_width_ = 0;
+    int bloom_height_ = 0;
+    bool bloom_valid_ = false;
+    bool bloom_unavailable_ = false;
     std::array<std::uint32_t, 256> cached_palette_{};
     bool palette_uploaded_ = false;
     static constexpr std::size_t kUploadRingSlots = 3;
@@ -123,9 +136,15 @@ private:
     int final_grade_location_ = -1;
     int final_grade_on_location_ = -1;
     int final_sharpen_location_ = -1;
+    int final_bloom_location_ = -1;
     int xbr_size_location_ = -1;
+    int bloom_extract_size_location_ = -1;
+    int bloom_blur_size_location_ = -1;
+    int bloom_blur_dir_location_ = -1;
     Filter active_filter_ = Filter::nearest;
     void ReleaseUploadRing();
+    void ReleaseBloomTargets();
+    bool EnsureBloomTargets();
     bool EnsureUploadRing(std::size_t frame_bytes);
     void UploadTextureRect(unsigned target_texture, unsigned format, int bpp, int alignment,
                            const void* frame_data, int x, int y, int rw, int rh);

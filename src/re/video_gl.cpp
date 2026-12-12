@@ -158,6 +158,10 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
     X(PFNGLTEXTURESUBIMAGE2DPROC, glTextureSubImage2D) \
     X(PFNGLTEXTUREPARAMETERIPROC, glTextureParameteri) \
     X(PFNGLBINDTEXTUREUNITPROC, glBindTextureUnit) \
+    X(PFNGLCREATESAMPLERSPROC, glCreateSamplers) \
+    X(PFNGLSAMPLERPARAMETERIPROC, glSamplerParameteri) \
+    X(PFNGLBINDSAMPLERPROC, glBindSampler) \
+    X(PFNGLDELETESAMPLERSPROC, glDeleteSamplers) \
     X(PFNGLCREATEFRAMEBUFFERSPROC, glCreateFramebuffers) \
     X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) \
     X(PFNGLNAMEDFRAMEBUFFERTEXTUREPROC, glNamedFramebufferTexture) \
@@ -285,11 +289,13 @@ const char* DesktopFragmentShaderSource() noexcept {
     return "#version 450 core\n"
            "layout(location = 0) in vec2 v_uv;\n"
            "layout(binding = 0) uniform sampler2D u_frame;\n"
+           "layout(binding = 1) uniform sampler2D u_bloom_tex;\n"
            "uniform vec2 u_size;\n"
            "uniform int u_mode;\n"
            "uniform vec4 u_grade;\n"
            "uniform int u_grade_on;\n"
            "uniform float u_sharpen;\n"
+           "uniform float u_bloom;\n"
            "layout(location = 0) out vec4 o_color;\n"
            "vec3 tx(vec2 p) { return texture(u_frame, (p + 0.5) / u_size).rgb; }\n"
            "float lz(float x) {\n"
@@ -340,6 +346,10 @@ const char* DesktopFragmentShaderSource() noexcept {
            "        float peak = -1.0 / mix(8.0, 5.0, u_sharpen);\n"
            "        vec3 w = amp * (peak * u_sharpen);\n"
            "        c = clamp((c + (b + d + f + h) * w) / (1.0 + 4.0 * w), 0.0, 1.0);\n"
+           "    }\n"
+           "    if (u_bloom > 0.0) {\n"
+           "        vec3 glow = clamp(texture(u_bloom_tex, v_uv).rgb * u_bloom, 0.0, 1.0);\n"
+           "        c = 1.0 - (1.0 - c) * (1.0 - glow);\n"
            "    }\n"
            "    if (u_grade_on != 0) {\n"
            "        c = pow(c, vec3(u_grade.w));\n"
@@ -397,6 +407,49 @@ const char* DesktopPaletteShaderSource() noexcept {
            "void main() {\n"
            "    uint idx = texelFetch(u_indices, ivec2(gl_FragCoord.xy), 0).r;\n"
            "    o_color = vec4(texelFetch(u_palette, ivec2(int(idx), 0), 0).rgb, 1.0);\n"
+           "}\n";
+}
+
+// Quarter-resolution emissive bright-pass extraction using gl_FragCoord so
+// row 0 stays aligned with source texture row 0 across offscreen passes.
+const char* DesktopBloomExtractShaderSource() noexcept {
+    return "#version 450 core\n"
+           "layout(binding = 0) uniform sampler2D u_frame;\n"
+           "uniform vec2 u_out_size;\n"
+           "layout(location = 0) out vec4 o_color;\n"
+           "void main() {\n"
+           "    vec2 uv = gl_FragCoord.xy / u_out_size;\n"
+           "    vec2 d = 0.25 / u_out_size;\n"
+           "    vec3 c = 0.25 * (texture(u_frame, uv + vec2(-d.x, -d.y)).rgb +\n"
+           "                     texture(u_frame, uv + vec2( d.x, -d.y)).rgb +\n"
+           "                     texture(u_frame, uv + vec2(-d.x,  d.y)).rgb +\n"
+           "                     texture(u_frame, uv + vec2( d.x,  d.y)).rgb);\n"
+           "    float peak = max(c.r, max(c.g, c.b));\n"
+           "    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+           "    float energy = mix(luma, peak, 0.65);\n"
+           "    const float threshold = 0.72;\n"
+           "    const float knee = 0.14;\n"
+           "    float soft = clamp((energy - (threshold - knee)) / (2.0 * knee), 0.0, 1.0);\n"
+           "    float contrib = max(energy - threshold, 0.0) + soft * soft * knee;\n"
+           "    o_color = vec4(c * (contrib / max(energy, 1e-5)), 1.0);\n"
+           "}\n";
+}
+
+// 9-tap separable Gaussian blur (5 linear texture fetches) for the bloom FBOs.
+const char* DesktopBloomBlurShaderSource() noexcept {
+    return "#version 450 core\n"
+           "layout(binding = 0) uniform sampler2D u_frame;\n"
+           "uniform vec2 u_out_size;\n"
+           "uniform vec2 u_dir;\n"
+           "layout(location = 0) out vec4 o_color;\n"
+           "void main() {\n"
+           "    vec2 uv = gl_FragCoord.xy / u_out_size;\n"
+           "    vec2 step1 = u_dir * (1.38461538 / u_out_size);\n"
+           "    vec2 step2 = u_dir * (3.23076923 / u_out_size);\n"
+           "    vec3 c = texture(u_frame, uv).rgb * 0.22702703;\n"
+           "    c += (texture(u_frame, uv + step1).rgb + texture(u_frame, uv - step1).rgb) * 0.31621622;\n"
+           "    c += (texture(u_frame, uv + step2).rgb + texture(u_frame, uv - step2).rgb) * 0.07027027;\n"
+           "    o_color = vec4(c, 1.0);\n"
            "}\n";
 }
 
@@ -519,11 +572,33 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     final_grade_location_ = api.glGetUniformLocation(program_, "u_grade");
     final_grade_on_location_ = api.glGetUniformLocation(program_, "u_grade_on");
     final_sharpen_location_ = api.glGetUniformLocation(program_, "u_sharpen");
+    final_bloom_location_ = api.glGetUniformLocation(program_, "u_bloom");
     // xBR is optional: without it, frames fall back to smooth scaling.
     std::string xbr_error;
     xbr_program_ = LinkDesktopProgram(api, DesktopXbrShaderSource(), xbr_error);
     if (xbr_program_) {
         xbr_size_location_ = api.glGetUniformLocation(xbr_program_, "u_size");
+    }
+    // Bloom is optional: without it, frames present without glow.
+    std::string bloom_error;
+    bloom_extract_program_ = LinkDesktopProgram(api, DesktopBloomExtractShaderSource(), bloom_error);
+    bloom_blur_program_ = LinkDesktopProgram(api, DesktopBloomBlurShaderSource(), bloom_error);
+    if (bloom_extract_program_ && bloom_blur_program_) {
+        bloom_extract_size_location_ = api.glGetUniformLocation(bloom_extract_program_, "u_out_size");
+        bloom_blur_size_location_ = api.glGetUniformLocation(bloom_blur_program_, "u_out_size");
+        bloom_blur_dir_location_ = api.glGetUniformLocation(bloom_blur_program_, "u_dir");
+        api.glCreateSamplers(1, &bloom_sampler_);
+        if (bloom_sampler_) {
+            api.glSamplerParameteri(bloom_sampler_, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            api.glSamplerParameteri(bloom_sampler_, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            api.glSamplerParameteri(bloom_sampler_, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            api.glSamplerParameteri(bloom_sampler_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+    } else {
+        if (bloom_extract_program_) api.glDeleteProgram(bloom_extract_program_);
+        if (bloom_blur_program_) api.glDeleteProgram(bloom_blur_program_);
+        bloom_extract_program_ = bloom_blur_program_ = 0;
+        bloom_unavailable_ = true;
     }
     palette_program_ = LinkDesktopProgram(api, DesktopPaletteShaderSource(), error);
     if (!palette_program_) return fail();
@@ -593,6 +668,9 @@ void Presenter::Close() {
             if (vertex_array_ && api.glDeleteVertexArrays) api.glDeleteVertexArrays(1, &vertex_array_);
             if (palette_texture_) glDeleteTextures(1, &palette_texture_);
             if (palette_program_ && api.glDeleteProgram) api.glDeleteProgram(palette_program_);
+            if (bloom_sampler_ && api.glDeleteSamplers) api.glDeleteSamplers(1, &bloom_sampler_);
+            if (bloom_extract_program_ && api.glDeleteProgram) api.glDeleteProgram(bloom_extract_program_);
+            if (bloom_blur_program_ && api.glDeleteProgram) api.glDeleteProgram(bloom_blur_program_);
             if (program_ && api.glDeleteProgram) api.glDeleteProgram(program_);
             if (xbr_program_ && api.glDeleteProgram) api.glDeleteProgram(xbr_program_);
         }
@@ -603,6 +681,12 @@ void Presenter::Close() {
     texture_ = program_ = vertex_array_ = vertex_buffer_ = 0;
     xbr_program_ = xbr_texture_ = xbr_framebuffer_ = 0;
     palette_program_ = palette_texture_ = index_texture_ = palette_framebuffer_ = 0;
+    bloom_extract_program_ = bloom_blur_program_ = bloom_sampler_ = 0;
+    bloom_textures_.fill(0);
+    bloom_framebuffers_.fill(0);
+    bloom_width_ = bloom_height_ = 0;
+    bloom_valid_ = false;
+    bloom_unavailable_ = false;
     palette_uploaded_ = false;
     upload_pbo_ = 0;
     upload_mapped_ = nullptr;
@@ -861,8 +945,57 @@ void Presenter::UploadTextureRect(unsigned target_texture, unsigned format, int 
     if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 
+void Presenter::ReleaseBloomTargets() {
+    if (gl_ && SDL_GL_GetCurrentContext() == context_) {
+        for (auto& fbo : bloom_framebuffers_) {
+            if (fbo && gl_->glDeleteFramebuffers) gl_->glDeleteFramebuffers(1, &fbo);
+        }
+        for (auto& tex : bloom_textures_) {
+            if (tex) glDeleteTextures(1, &tex);
+        }
+    }
+    bloom_textures_.fill(0);
+    bloom_framebuffers_.fill(0);
+    bloom_width_ = bloom_height_ = 0;
+    bloom_valid_ = false;
+}
+
+bool Presenter::EnsureBloomTargets() {
+    if (bloom_unavailable_ || !bloom_extract_program_ || !bloom_blur_program_ || !gl_) return false;
+    const int bw = std::max(1, width_ / 4);
+    const int bh = std::max(1, height_ / 4);
+    if (bloom_textures_[0] && bloom_textures_[1] && bloom_framebuffers_[0] && bloom_framebuffers_[1] &&
+        bloom_width_ == bw && bloom_height_ == bh) {
+        return true;
+    }
+
+    ReleaseBloomTargets();
+    auto& api = *gl_;
+    api.glCreateTextures(GL_TEXTURE_2D, 2, bloom_textures_.data());
+    api.glCreateFramebuffers(2, bloom_framebuffers_.data());
+    bool ok = true;
+    for (int i = 0; i < 2; ++i) {
+        SetSampling(api, bloom_textures_[i], GL_LINEAR);
+        api.glTextureStorage2D(bloom_textures_[i], 1, GL_RGBA16F, bw, bh);
+        api.glNamedFramebufferTexture(bloom_framebuffers_[i], GL_COLOR_ATTACHMENT0, bloom_textures_[i], 0);
+        if (api.glCheckNamedFramebufferStatus(bloom_framebuffers_[i], GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            ok = false;
+    }
+    if (!ok || glGetError() != GL_NO_ERROR) {
+        ReleaseBloomTargets();
+        while (glGetError() != GL_NO_ERROR) {}
+        bloom_unavailable_ = true;
+        return false;
+    }
+    bloom_width_ = bw;
+    bloom_height_ = bh;
+    bloom_valid_ = false;
+    return true;
+}
+
 void Presenter::ReleaseFrame() {
     ReleaseUploadRing();
+    ReleaseBloomTargets();
     if (gl_ && SDL_GL_GetCurrentContext() == context_) {
         if (palette_framebuffer_) gl_->glDeleteFramebuffers(1, &palette_framebuffer_);
         if (index_texture_) glDeleteTextures(1, &index_texture_);
@@ -917,15 +1050,53 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bo
         mode = 2;
     }
 
+    const auto& o = has_options_ ? options_ : PresentOptions{};
+    const float requested_bloom = std::clamp(o.bloom, 0.0f, 1.0f);
+    float active_bloom = 0.0f;
+    if (requested_bloom > 0.0f && EnsureBloomTargets()) {
+        if (!bloom_valid_ || dirty) {
+            const auto bw = static_cast<GLfloat>(bloom_width_);
+            const auto bh = static_cast<GLfloat>(bloom_height_);
+            glViewport(0, 0, bloom_width_, bloom_height_);
+            // Pass 1: quarter-res emissive bright extraction from texture_ -> bloom[0].
+            // Bind a linear sampler so all 16 source texels per quarter-res pixel contribute
+            // even when texture_ uses GL_NEAREST (prevents 1-pixel spark/laser shimmer).
+            api.glUseProgram(bloom_extract_program_);
+            api.glProgramUniform2f(bloom_extract_program_, bloom_extract_size_location_, bw, bh);
+            api.glBindTextureUnit(0, texture_);
+            if (bloom_sampler_) api.glBindSampler(0, bloom_sampler_);
+            api.glBindFramebuffer(GL_FRAMEBUFFER, bloom_framebuffers_[0]);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            if (bloom_sampler_) api.glBindSampler(0, 0);
+            // Pass 2: horizontal Gaussian blur bloom[0] -> bloom[1].
+            api.glUseProgram(bloom_blur_program_);
+            api.glProgramUniform2f(bloom_blur_program_, bloom_blur_size_location_, bw, bh);
+            api.glProgramUniform2f(bloom_blur_program_, bloom_blur_dir_location_, 1.0f, 0.0f);
+            api.glBindTextureUnit(0, bloom_textures_[0]);
+            api.glBindFramebuffer(GL_FRAMEBUFFER, bloom_framebuffers_[1]);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            // Pass 3: vertical Gaussian blur bloom[1] -> bloom[0].
+            api.glProgramUniform2f(bloom_blur_program_, bloom_blur_dir_location_, 0.0f, 1.0f);
+            api.glBindTextureUnit(0, bloom_textures_[1]);
+            api.glBindFramebuffer(GL_FRAMEBUFFER, bloom_framebuffers_[0]);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+            bloom_valid_ = true;
+        }
+        active_bloom = requested_bloom;
+    }
+
+    api.glBindTextureUnit(0, active_filter_ == Filter::xbr ? xbr_texture_ : texture_);
+    api.glBindTextureUnit(1, active_bloom > 0.0f ? bloom_textures_[0] : 0);
     api.glUseProgram(program_);
     api.glProgramUniform1i(program_, final_mode_location_, mode);
     const GLfloat tex_w = active_filter_ == Filter::xbr ? w * 2.0f : w;
     const GLfloat tex_h = active_filter_ == Filter::xbr ? h * 2.0f : h;
     api.glProgramUniform2f(program_, final_size_location_, tex_w, tex_h);
-    const auto& o = has_options_ ? options_ : PresentOptions{};
     const bool allow_sharpen = active_filter_ == Filter::linear || active_filter_ == Filter::xbr;
     const float sharpen = allow_sharpen ? std::clamp(o.sharpen, 0.0f, 1.0f) : 0.0f;
     api.glProgramUniform1f(program_, final_sharpen_location_, sharpen);
+    api.glProgramUniform1f(program_, final_bloom_location_, active_bloom);
     const bool grade = o.contrast != 1.0f || o.saturation != 1.0f || o.brightness != 1.0f || o.gamma != 1.0f;
     api.glProgramUniform1i(program_, final_grade_on_location_, grade ? 1 : 0);
     api.glProgramUniform4f(program_, final_grade_location_, o.contrast, o.saturation, o.brightness,
@@ -935,6 +1106,7 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bo
     glViewport(viewport.x, drawable_height - viewport.y - viewport.h, viewport.w, viewport.h);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     // Leave the frame texture bound on unit 0: readers of the last upload expect it.
+    api.glBindTextureUnit(1, 0);
     api.glBindTextureUnit(0, texture_);
     if (!error && !debug_enabled_) return true;
     const auto code = glGetError();

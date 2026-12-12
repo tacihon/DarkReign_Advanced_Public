@@ -17,7 +17,10 @@
 #endif
 #include "activlink_list.h"
 #include "crc32.h"
+#include "cursor.h"
 #include "debug.h"
+#include "graph.h"
+#include "mm_mouse.h"
 #include "net_round.h"
 #include "net_slot.h"
 #include "tlog.h"
@@ -78,7 +81,7 @@ inline auto& host_id() noexcept { return ::dk::net_host_id; }
 inline auto& session_launched() noexcept { return ::dk::g_session_launch_pending; }
 NetSessionSearchComplete search_complete_callback_storage{};
 inline auto& search_complete_callback() noexcept { return search_complete_callback_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& discovery_result() noexcept {
     static int value = original_data::net_discovery_result_initial;
     return value;
@@ -146,11 +149,22 @@ std::uint32_t time_now() {
 }
 
 constexpr std::uint32_t internet_connect_timeout = 8000;
+constexpr std::uint32_t manual_ip_connect_timeout = 10000U;
 
 bool pump_connection_window() {
-    // Only pump platform events. Running the desktop poll here would reenter
+    // Do not poll the desktop here; that would reenter
     // lobby callbacks while the synchronous join still owns the ANet context.
-    return !Video_HasSDLWindow() || Tactics_ProcessWinMessages() != 0;
+    if (Video_HasSDLWindow() && !Tactics_ProcessWinMessages()) return false;
+    if (::dk::mm_instant::menu_cursor_worker != nullptr) {
+        static std::uint32_t last_update{};
+        const auto now = time_now();
+        if (now - last_update >= 16U) {
+            last_update = now;
+            Cursor_UpdateFrame();
+            Graph_PageUpdate();
+        }
+    }
+    return true;
 }
 
 bool configure_internet_server(void* context) {
@@ -386,6 +400,7 @@ void NET_SESSION_done() {
 int NET_SESSION_create(const char* name, int game, int server, const char* password) {
     log(0xC3, 0x8000, original_data::str_00610BB4, name);
     NET_SESSION_DESC descriptor;
+    std::memset(descriptor.prefix, 0, sizeof descriptor.prefix);
     std::strncpy(descriptor.name, name, sizeof descriptor.name);
     descriptor.password_crc = password_crc(password);
     descriptor.type = session_type;
@@ -1188,23 +1203,40 @@ int NET_SESSION_connect(NET_SESSION_DESC* descriptor) {
     NET_clear_queue();
     auto* const context = net_anet_context();
     const bool internet = internet_transport();
+    const bool lobby_connect = internet && descriptor == nullptr;
+    const auto log_failure = [descriptor] {
+        if (descriptor) {
+            const auto* address = descriptor->prefix + 1;
+            log(__LINE__, 1, "Network connection failed: topology %d, target %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X",
+                ::dk::g_server_topology, static_cast<unsigned>(address[0]), static_cast<unsigned>(address[1]),
+                static_cast<unsigned>(address[2]), static_cast<unsigned>(address[3]),
+                static_cast<unsigned>(address[4]), static_cast<unsigned>(address[5]),
+                static_cast<unsigned>(address[6]), static_cast<unsigned>(address[7]),
+                static_cast<unsigned>(address[8]), static_cast<unsigned>(address[9]));
+        } else {
+            log(__LINE__, 1, "Network connection failed: topology %d", ::dk::g_server_topology);
+        }
+        return 0;
+    };
     if (!context || !NET_multiplay() || (!descriptor && !internet)) {
         log(__LINE__, 1, "Network connection failed: no suitable transport for this session");
-        return 0;
+        return log_failure();
     }
-    if (internet) {
-        if (!configure_internet_server(context)) return 0;
+    if (lobby_connect) {
+        if (!configure_internet_server(context)) return log_failure();
         if (!pump_connection_window()) {
             log(__LINE__, 1, "ActiveNet connection cancelled because the window closed");
             anet::dpSetGameServerEx(context, nullptr, 0);
-            return 0;
+            return log_failure();
         }
     }
 
+    const std::uint32_t open_timeout = lobby_connect ? internet_connect_timeout :
+        (::dk::g_server_topology == 4 ? manual_ip_connect_timeout : 40000U);
     int state = 0;
     const int result = anet::dpOpen(context, descriptor, NET_SESSION_cb_session_join, &state);
     if (result == dp_RES_OK) {
-        if (wait_for_connection(context, state, internet ? internet_connect_timeout : 40000U, "ANet session open")) {
+        if (wait_for_connection(context, state, open_timeout, "ANet session open")) {
             log(0x9C9, 0x8000, original_data::str_00611274);
             session_connected() = 1;
             if (NET_SESSION_player_create()) return 1;
@@ -1215,9 +1247,9 @@ int NET_SESSION_connect(NET_SESSION_DESC* descriptor) {
     } else {
         log(__LINE__, 1, "ANet dpOpen failed (ANet result %d)", result);
     }
-    if (internet && net_anet_context() == context)
+    if (lobby_connect && net_anet_context() == context)
         anet::dpSetGameServerEx(context, nullptr, 0);
-    return 0;
+    return log_failure();
 }
 
 int NET_SESSION_player_create() {

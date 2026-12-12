@@ -6,7 +6,7 @@ namespace dk {
 
 struct UNIT;
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 // This is a weak actor reference paired with the legacy actor ID, not an
 // entry in the numeric ID allocator or an owning handle to a UNIT.
 struct UNIT_ID {

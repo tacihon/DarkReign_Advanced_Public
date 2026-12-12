@@ -22,11 +22,11 @@ while (current_video_state() == 3 || current_video_state() == 4) {
         if (menu_flag_b() && multiplayer()) orig_fn<void (__fastcall*)()>(0x0058CAA0U)();
         if (current_video_state() != 4 && !menu_flag_b() &&
             (multiplayer() || !IGI_IsPopupWindowActive())) {
-#if !defined(DARKREIGN_PORTMASTER)
+#if !defined(DARKREIGN_RUNTIME_DATA)
             const auto start = profile_tick();
 #endif
             Tactics_GamePlay();
-#if !defined(DARKREIGN_PORTMASTER)
+#if !defined(DARKREIGN_RUNTIME_DATA)
             profile_report(1, 0x005C62B0U, profile_tick() - start);
             if (mono_active() && advance_profile(gameplay_profile())) {
                 profile_print(10, 0, profile_format(0x00615938U, 0x005C62BCU, std::bit_cast<int>(gameplay_profile()[2])));
@@ -39,17 +39,17 @@ while (current_video_state() == 3 || current_video_state() == 4) {
         timing[1] = static_cast<int>(filtered);
         timing[2] = static_cast<int>((std::min)(filtered >> 8, 2U));
         if (timing[3] != timing[2]) {
-#if !defined(DARKREIGN_PORTMASTER)
+#if !defined(DARKREIGN_RUNTIME_DATA)
             if (mono_active()) profile_print(79, 0, profile_format(0x006159B0U, 0x005C62C8U, timing[2]));
 #endif
             orig_fn<void (__fastcall*)(int)>(0x004AD380U)(timing[2]);
         }
         timing[0] = 0;
-#if !defined(DARKREIGN_PORTMASTER)
+#if !defined(DARKREIGN_RUNTIME_DATA)
         const auto start = profile_tick();
 #endif
         Tactics_UpdateDisplay();
-#if !defined(DARKREIGN_PORTMASTER)
+#if !defined(DARKREIGN_RUNTIME_DATA)
         profile_report(2, 0x005C62CCU, profile_tick() - start);
         if (mono_active()) {
             if (advance_profile(display_profile())) {

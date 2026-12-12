@@ -12,7 +12,7 @@ struct IGI_ZONE {
     std::int32_t kind;
     std::uint16_t left, top, right, bottom, flags;
     std::uint8_t update, active;
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
     portmaster::CallbackRef<IGI_ZoneHandler> handler;
 #else
     void* handler;

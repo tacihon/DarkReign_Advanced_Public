@@ -34,7 +34,7 @@ float shade_positive_scale_storage{};
 inline auto& shade_positive_scale() noexcept { return shade_positive_scale_storage; }
 auto& altitude_values() noexcept { return terrain_elevations.heights; }
 struct shade_triangles_array_layout { int values[18]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& shade_triangles() noexcept {
     static auto value = std::bit_cast<shade_triangles_array_layout>(original_data::shade_triangles_initial);
     return value.values;

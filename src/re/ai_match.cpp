@@ -23,7 +23,7 @@ inline const char*& log_file() noexcept { return ::dk::g_trace_file; }
 inline int& log_line() noexcept { return ::dk::g_trace_line; }
 float default_basic_storage{};
 inline auto& default_basic() noexcept { return default_basic_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& basic_scale() noexcept {
     static float value = original_data::basic_scale_initial;
     return value;

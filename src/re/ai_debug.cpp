@@ -14,7 +14,7 @@
 namespace dk {
 namespace {
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 int& selected_team() noexcept {
     static int value = original_data::ai_selected_team_initial;
     return value;

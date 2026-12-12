@@ -1,4 +1,4 @@
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 #include "endcond.h"
 
 #include "engine_trace.h"

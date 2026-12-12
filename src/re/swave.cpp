@@ -53,7 +53,7 @@ inline auto& head() noexcept { return head_storage; }
 SHOCK_WAVE* tail_storage{};
 inline auto& tail() noexcept { return tail_storage; }
 struct initial_frames_array_layout { int values[16]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& initial_frames() noexcept {
     static auto value = std::bit_cast<initial_frames_array_layout>(original_data::shock_wave_initial_frames);
     return value.values;

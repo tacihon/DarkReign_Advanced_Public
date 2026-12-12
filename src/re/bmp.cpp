@@ -62,7 +62,7 @@ void release_pixels(std::uint8_t** pixels) {
 
 unsigned BMP_Read(const char* filename, std::uint8_t** pixels, std::uint8_t** palette,
                              int* width, int* height, int* depth) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     auto* stream = posix::OpenAsset(filename, original_data::str_005E6D20);
 #else
     auto* stream = std::fopen(filename, original_data::str_005E6D20);

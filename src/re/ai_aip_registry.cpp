@@ -1,6 +1,6 @@
 #include "ai.h"
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 #include "aip.h"
 #include "endcond.h"
 #include "engine_trace.h"

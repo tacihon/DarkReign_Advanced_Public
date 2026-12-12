@@ -11,7 +11,7 @@
 namespace dk::mm_instant {
 
 std::FILE* OpenDesktopConfig(const char* path, const char* mode) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     return posix::OpenAsset(path, mode);
 #else
     return std::fopen(path, mode);

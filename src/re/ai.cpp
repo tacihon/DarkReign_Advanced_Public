@@ -45,7 +45,7 @@ int ai_initialized_storage{};
 inline auto& ai_initialized() noexcept { return ai_initialized_storage; }
 int forces_initialized_storage{};
 inline auto& forces_initialized() noexcept { return forces_initialized_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& forces_iteration_team() noexcept {
     static int value = original_data::forces_iteration_team_initial;
     return value;

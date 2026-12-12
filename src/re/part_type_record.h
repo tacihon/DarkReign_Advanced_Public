@@ -8,7 +8,7 @@ inline constexpr std::uint32_t part_type_table_va = 0x00635748U;
 inline constexpr std::uint32_t part_type_count_va = 0x005E3C08U;
 inline constexpr int part_type_capacity = 600;
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 struct SPRITE;
 struct WEAPON_TYPE;
 struct HEALTH_EXPLOSION;

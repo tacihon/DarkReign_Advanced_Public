@@ -62,7 +62,7 @@ void part_log(int line, const char* file, const char* format, Args... args) {
 }
 
 template<class... Args>
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 [[noreturn]]
 #endif
 void part_error(int line, const char* file, const char* format, Args... args) {

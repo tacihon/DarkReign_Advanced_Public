@@ -8,7 +8,7 @@ namespace dk {
 
 struct AI_SQUAD;
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 using AiTeamList = C_LINKED_LIST;
 #else
 struct AiTeamList {

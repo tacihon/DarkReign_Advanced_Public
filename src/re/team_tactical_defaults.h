@@ -2,7 +2,7 @@
 
 #include "dk_platform.h"
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>

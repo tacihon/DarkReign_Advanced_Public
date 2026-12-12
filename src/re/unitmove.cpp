@@ -78,7 +78,7 @@ inline int& movement_log_line() noexcept { return ::dk::g_trace_line; }
 inline int& move_viewing_team() noexcept { return ::dk::g_viewing_team; }
 inline auto phase_messages() noexcept { return std::span<GAME_MSG*, 2>(::dk::game_message_slots + 84, 2); }
 struct sample_shape_array_layout { const std::uint8_t values[16]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& sample_shape() noexcept {
     static auto value = std::bit_cast<sample_shape_array_layout>(original_data::movement_sample_shape);
     return value.values;
@@ -88,7 +88,7 @@ auto sample_shape_storage = std::bit_cast<sample_shape_array_layout>(original_da
 inline auto& sample_shape() noexcept { return sample_shape_storage.values; }
 #endif
 struct sample_orientation_array_layout { const std::uint8_t values[16]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& sample_orientation() noexcept {
     static auto value = std::bit_cast<sample_orientation_array_layout>(original_data::movement_sample_orientation);
     return value.values;
@@ -98,7 +98,7 @@ auto sample_orientation_storage = std::bit_cast<sample_orientation_array_layout>
 inline auto& sample_orientation() noexcept { return sample_orientation_storage.values; }
 #endif
 struct sample_transform_array_layout { PixelData values[4]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& sample_transform() noexcept {
     static auto value = std::bit_cast<sample_transform_array_layout>(original_data::movement_sample_transform);
     return value.values;
@@ -108,7 +108,7 @@ auto sample_transform_storage = std::bit_cast<sample_transform_array_layout>(ori
 inline auto& sample_transform() noexcept { return sample_transform_storage.values; }
 #endif
 struct detour_routes_array_layout { const std::uint8_t values[256]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& detour_routes() noexcept {
     static auto value = std::bit_cast<detour_routes_array_layout>(original_data::movement_detour_routes);
     return value.values;

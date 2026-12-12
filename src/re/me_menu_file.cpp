@@ -1,5 +1,5 @@
 #include "me_menu_file.h"
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 #include "dk_data.h"
 #endif
 #ifdef _WIN32
@@ -1053,7 +1053,7 @@ void CreateScenarioFile(ME_EDITOR_PREFIX* self, void*) {
 }
 
 void BannerWarning(ME_EDITOR_PREFIX* self, void*) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     auto* popup = make_popup(self, "BannerWarning", original_data::str_0060002C, 300, 200);
 #else
     auto* popup = make_popup(self, "BannerWarning", "Tactics Construction Kit", 300, 200);
@@ -1128,7 +1128,7 @@ void LoadFile(ME_EDITOR_PREFIX* self, void*) {
     }
     Tactics_SetScenarioName(name->data);
     LocalString caption;
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     FormatChatPlayString("ScenarioLoadingDesc", &caption.value, original_data::str_005FDD30, name->data);
 #else
     FormatChatPlayString("ScenarioLoadingDesc", &caption.value, "Loading %s .. Please Wait.", name->data);

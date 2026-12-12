@@ -28,7 +28,7 @@ void EDIT_ZONE_init(EDIT_ZONE* zone, int x, int y, int width, std::uint8_t align
 int EDIT_ZONE_key(EDIT_ZONE* zone, int key, std::uint8_t byte, unsigned modifiers);
 void EDIT_ZONE_draw(EDIT_ZONE* zone);
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 bool EDIT_DefaultSaveName(char (&name)[8], bool (*exists)(const char*));
 #endif
 

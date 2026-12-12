@@ -62,7 +62,7 @@ inline auto& menu_desktop() noexcept { return ::dk::mm_instant::active_menu.desk
 
 inline const char*& trace_file() noexcept { return ::dk::g_trace_file; }
 inline int& trace_line() noexcept { return ::dk::g_trace_line; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 constexpr const auto* kSource = original_data::str_00602564;
 #else
 constexpr auto kSource = R"(D:\Dev\Projects\DarkReign\MultiMenu\mm_chat.cpp)";

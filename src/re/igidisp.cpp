@@ -88,7 +88,7 @@ static_assert(std::is_same_v<decltype(&IGI_SListDisplayUnit), SListDrawCallback>
 static_assert(std::is_same_v<decltype(&IGI_SListDisplayBld), SListDrawCallback>);
 static_assert(std::is_same_v<decltype(&TxtWnd_DrawItem), SListDrawCallback>);
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 auto& mutable_bitmap_definitions() noexcept {
     static auto definitions = original_data::igi_bitmap_records;
     return definitions;
@@ -99,6 +99,7 @@ auto& runtime_timing_marker_direction() noexcept {
 }
 const auto& bitmap_definitions() noexcept { return mutable_bitmap_definitions(); }
 
+#ifdef DARKREIGN_PORTMASTER
 void draw_pad_focus(const HudFocusTarget& target) {
     const auto luminance = [](const SavedVideoColor& color) {
         return 54 * color.red + 183 * color.green + 19 * color.blue;
@@ -122,6 +123,7 @@ void draw_pad_focus(const HudFocusTarget& target) {
     if (double_outline)
         Graph_BmpHollowBox(buffer, nullptr, nullptr, target.left + 1, target.top + 1, width - 2, height - 2, light);
 }
+#endif
 #else
 auto igi_bitmap_definitions = original_data::igi_bitmap_records;
 const auto& bitmap_definitions() noexcept { return igi_bitmap_definitions; }
@@ -375,7 +377,7 @@ void free_bitmap(TILE_BITMAP* bitmap) {
 
 } // namespace
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 const std::array<original_data::IgiBitmapRecord, 29>&
 original_data::RuntimeIgiBitmapDefinitions() noexcept { return bitmap_definitions(); }
 #endif
@@ -943,7 +945,7 @@ void IGI_DisplayFpsInfo() {
             format(buffer, original_data::str_005D0CA0, Sound_CdTrack(), seconds / 60U, seconds % 60U);
             print(440);
         }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
         auto& marker = mutable_bitmap_definitions().back().other;
         auto& direction = runtime_timing_marker_direction();
 #else

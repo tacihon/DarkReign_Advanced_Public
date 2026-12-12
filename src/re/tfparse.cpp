@@ -273,7 +273,7 @@ Parser* Textfile_Open(const char* filename, Word packed) {
             ::dk::_error(4, original_data::str_005D7128, size, filename);
         }
     } else {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
         struct stat stat{};
         const auto path = posix::ResolveAssetPath(filename, false);
         const int stat_result = ::stat(path.c_str(), &stat);
@@ -306,8 +306,8 @@ Parser* Textfile_Open(const char* filename, Word packed) {
     parser->last = reinterpret_cast<char*>(reinterpret_cast<Va>(parser->buffer) + parser->size - 1U);
     parser->eof = 0;
     parser->comment = 0;
-    std::strncpy(
-        parser->filename, filename, sizeof(parser->filename));
+    std::strncpy(parser->filename, filename, sizeof(parser->filename) - 1);
+    parser->filename[sizeof(parser->filename) - 1] = '\0';
     return parser;
 }
 

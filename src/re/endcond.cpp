@@ -34,7 +34,7 @@ inline auto& secondary_trees() noexcept { return ::dk::g_secondary_condition_tre
 std::uint8_t mission_flags_storage[8]{};
 inline auto& mission_flags() noexcept { return mission_flags_storage; }
 struct flag_masks_array_layout { int values[8]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& flag_masks() noexcept {
     static auto value = std::bit_cast<flag_masks_array_layout>(original_data::objective_flag_masks);
     return value.values;

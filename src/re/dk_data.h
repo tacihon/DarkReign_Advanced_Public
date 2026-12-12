@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 #include <string>
 #endif
 
@@ -11,7 +11,7 @@ namespace dk { struct PATH_POINT; }
 
 namespace dk::original_data {
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 #include "dk_runtime_declarations.inc"
 bool LoadFromExecutable(const char* exe_path, std::string& error);
 void RefreshGraphRuntimeData();

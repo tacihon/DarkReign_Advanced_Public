@@ -9,12 +9,14 @@
 #include "net_zlib.h"
 #include "tlog.h"
 
+#include <algorithm>
+#include <cstdio>
 #include <cstring>
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include "dk_platform_posix.h"
-#endif
+#include <filesystem>
+#include <memory>
+#include <new>
+#include <string>
+#include <string_view>
 
 namespace dk {
 namespace {
@@ -44,13 +46,13 @@ static_assert(sizeof(PackHeader) == 8);
 static_assert(sizeof(PackedFile) == 0x10C);
 
 // File headers follow each compressed stream directly and may be unaligned.
-[[maybe_unused]] std::uint32_t read_word(const std::uint8_t* bytes) {
+std::uint32_t read_word(const std::uint8_t* bytes) {
     std::uint32_t value;
     std::memcpy(&value, bytes, sizeof(value));
     return value;
 }
 
-[[maybe_unused]] void write_word(std::uint8_t* bytes, std::uint32_t value) {
+void write_word(std::uint8_t* bytes, std::uint32_t value) {
     std::memcpy(bytes, &value, sizeof(value));
 }
 
@@ -72,11 +74,37 @@ void check_slot(int slot, int line) {
     if (slot < 0 || slot >= 8) assertion(line, original_data::str_00610668);
 }
 
-[[maybe_unused]] void join_path(char* path, const char* directory, const char* filename) {
-    std::strcpy(path, directory);
-    std::strcat(path, original_data::str_00611A5C);
-    std::strcat(path, filename);
+std::filesystem::path normalize_path(std::string path) {
+#ifndef _WIN32
+    std::replace(path.begin(), path.end(), '\\', '/');
+#endif
+    return std::filesystem::path(path);
 }
+
+bool valid_archive_filename(std::string_view name) {
+    // Both senders enumerate immediate files, never subdirectories.
+    if (name.empty() || name.find_first_of("/\\:") != std::string_view::npos ||
+        name.back() == '.' || name.back() == ' ') return false;
+#ifdef _WIN32
+    if (name.find_first_of("<>\"|?*") != std::string_view::npos ||
+        std::any_of(name.begin(), name.end(), [](unsigned char ch) { return ch < 32; })) return false;
+    std::string stem(name.substr(0, name.find('.')));
+    stem.erase(stem.find_last_not_of(' ') + 1);
+    for (auto& ch : stem) {
+        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    }
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+        stem == "CONIN$" || stem == "CONOUT$") return false;
+    if (stem.starts_with("COM") || stem.starts_with("LPT")) {
+        const auto suffix = std::string_view(stem).substr(3);
+        if (suffix == "\xB9" || suffix == "\xB2" || suffix == "\xB3" ||
+            (suffix.size() == 1 && suffix[0] >= '0' && suffix[0] <= '9')) return false;
+    }
+#endif
+    return true;
+}
+
+int unpack_archive(const char* directory, const void* data, std::size_t length);
 
 bool take_flag(int& flag) {
     if (!flag) return false;
@@ -237,6 +265,7 @@ int NET_TRANS_send(std::uint16_t player, const char* directory, const char* file
 int NET_TRANS_set_recv_dir(const char* directory) {
     if (!directory) assertion(438, original_data::str_00611980);
     receive_complete() = 0;
+    if (!directory || std::strlen(directory) >= sizeof receive_directory()) return 0;
     std::strcpy(receive_directory(), directory);
     return 1;
 }
@@ -248,17 +277,10 @@ int NET_TRANS_recv_complete(std::uint16_t sender, const AnetPlayerData* data) {
         log(457, 0x8000, original_data::str_00611984);
         return 1;
     }
-    return NET_TRANS_unpack(receive_directory(), data->data);
+    return unpack_archive(receive_directory(), data->data, data->length);
 }
 
 int NET_TRANS_pack(const char* directory, const char* files, void* data, std::uint32_t* size) {
-#ifdef DARKREIGN_PORTMASTER
-    (void)directory;
-    (void)files;
-    (void)data;
-    (void)size;
-    return 0;
-#else
     if (!directory) assertion(474, original_data::str_00611980);
     if (!files) assertion(475, original_data::str_00611A90);
     if (!data) assertion(476, original_data::str_00611A88);
@@ -287,36 +309,40 @@ int NET_TRANS_pack(const char* directory, const char* files, void* data, std::ui
         // The filename terminator is copied, but the fixed-width wire field
         // retains the existing bytes after it.
         const std::size_t name_size = std::strlen(files) + 1;
+        if (name_size > sizeof(PackedFile::filename)) return 0;
         std::memcpy(entry, files, name_size);
         files += name_size;
         const auto* filename = reinterpret_cast<const char*>(entry);
-        char path[0x104];
-        join_path(path, directory, filename);
-        log(540, 0x8000, original_data::str_00611A4C, path);
-        const HANDLE file = ::CreateFileA(path, GENERIC_READ, 0, nullptr, OPEN_EXISTING,
-                                        FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE) {
+        const auto path = (normalize_path(directory) / normalize_path(filename)).string();
+        log(540, 0x8000, original_data::str_00611A4C, path.c_str());
+        std::error_code error;
+        const auto file_size = std::filesystem::file_size(path, error);
+        if (error || file_size > UINT32_MAX) {
             log(546, 1, original_data::str_00611A38);
             return 0;
         }
-        const std::uint32_t length = ::GetFileSize(file, nullptr);
-        void* contents = ::dk::Debug_ReleaseMalloc(length);
-        DWORD bytes_read;
-        if (!::ReadFile(file, contents, length, &bytes_read, nullptr)) {
+        const auto length = static_cast<std::uint32_t>(file_size);
+        std::unique_ptr<std::uint8_t[]> contents(new (std::nothrow) std::uint8_t[length ? length : 1]);
+        if (!contents) return 0;
+        std::FILE* file = std::fopen(path.c_str(), "rb");
+        if (!file) {
+            log(546, 1, original_data::str_00611A38);
+            return 0;
+        }
+        const auto bytes_read = std::fread(contents.get(), 1, length, file);
+        std::fclose(file);
+        if (bytes_read != length) {
             log(555, 1, original_data::str_00611A24);
             return 0;
         }
         std::uint32_t compressed = *size;
-        if (zlib_compress(cursor, &compressed, static_cast<const std::uint8_t*>(contents), length) != 0) {
+        if (zlib_compress(cursor, &compressed, contents.get(), length) != 0) {
             log(564, 1, original_data::str_00611A08);
             return 0;
         }
         write_word(entry + offsetof(PackedFile, size), length);
         write_word(entry + offsetof(PackedFile, compressed_size), compressed);
         log(572, 0x8000, original_data::str_006119E8, filename, length, compressed);
-        ::dk::Debug_ReleaseFree(&contents);
-        ::CloseHandle(file);
-
         cursor += compressed;
         if (compressed > *size) {
             log(582, 1, original_data::str_00611A60);
@@ -332,62 +358,82 @@ int NET_TRANS_pack(const char* directory, const char* files, void* data, std::ui
     log(595, 0x8000, original_data::str_006119CC, count, length);
     *size = length + sizeof(PackHeader);
     return 1;
-#endif
 }
 
-int NET_TRANS_unpack(const char* directory, void* data) {
-#ifdef DARKREIGN_PORTMASTER
-    (void)directory;
-    (void)data;
-    return 0;
-#else
-    if (!directory) assertion(608, original_data::str_00611980);
-    if (!data) assertion(609, original_data::str_00611A88);
+namespace {
 
-    auto* header = static_cast<std::uint8_t*>(data);
-    auto* count_field = header + offsetof(PackHeader, file_count);
-    std::uint32_t remaining = read_word(count_field);
-    log(617, 0x8000, original_data::str_00611B04, remaining, read_word(header + offsetof(PackHeader, payload_size)));
+int unpack_archive(const char* directory, const void* data, std::size_t length) {
+    if (!directory || !*directory || !data || length < sizeof(PackHeader)) return 0;
+    const auto* header = static_cast<const std::uint8_t*>(data);
+    const auto count = read_word(header + offsetof(PackHeader, file_count));
+    const auto payload_size = read_word(header + offsetof(PackHeader, payload_size));
+    log(617, 0x8000, original_data::str_00611B04, count, payload_size);
+    if (payload_size != length - sizeof(PackHeader) || count > payload_size / sizeof(PackedFile)) return 0;
+
+    const auto base = normalize_path(directory);
+    std::error_code error;
     auto* cursor = header + sizeof(PackHeader);
-    while (true) {
-        remaining = read_word(count_field);
-        write_word(count_field, remaining - 1);
-        if (!remaining) break;
-
+    std::size_t remaining = payload_size;
+    for (std::uint32_t index = 0; index < count; ++index) {
+        if (remaining < sizeof(PackedFile)) return 0;
         const auto* entry = cursor;
         const auto* filename = reinterpret_cast<const char*>(entry);
+        const auto* end = static_cast<const char*>(std::memchr(filename, '\0', sizeof(PackedFile::filename)));
+        if (!end || !valid_archive_filename({filename, static_cast<std::size_t>(end - filename)})) return 0;
         cursor += sizeof(PackedFile);
-        log(626, 0x8000, original_data::str_00611AE4, filename,
-            read_word(entry + offsetof(PackedFile, compressed_size)),
-            read_word(entry + offsetof(PackedFile, size)));
-        char path[0x104];
-        join_path(path, directory, filename);
-        const HANDLE file = ::CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                                        FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE) {
-            log(644, 1, original_data::str_00611AC8, path);
-            return 0;
-        }
-        std::uint32_t size = read_word(entry + offsetof(PackedFile, size));
-        void* contents = ::dk::Debug_ReleaseMalloc(size + 0x100);
-        if (zlib_uncompress(static_cast<std::uint8_t*>(contents), &size, cursor,
-                            read_word(entry + offsetof(PackedFile, compressed_size))) != 0) {
+        remaining -= sizeof(PackedFile);
+        const auto compressed = read_word(entry + offsetof(PackedFile, compressed_size));
+        const auto size = read_word(entry + offsetof(PackedFile, size));
+        log(626, 0x8000, original_data::str_00611AE4, filename, compressed, size);
+        // A DEFLATE length/distance pair uses at least two bits to produce at
+        // most 258 bytes. Reject impossible allocations before inflating.
+        if (!compressed || compressed > remaining || size > std::uint64_t{compressed} * 1032) return 0;
+        auto inflated = size ? size : 1U;
+        std::unique_ptr<std::uint8_t[]> contents(new (std::nothrow) std::uint8_t[inflated]);
+        if (!contents || zlib_uncompress(contents.get(), &inflated, cursor, compressed) != 0 ||
+            inflated != size) {
             log(654, 1, original_data::str_00611AAC);
             return 0;
         }
-        DWORD bytes_written;
-        if (!::WriteFile(file, contents, read_word(entry + offsetof(PackedFile, size)),
-                          &bytes_written, nullptr)) {
+        if (index == 0) {
+            std::filesystem::create_directories(base, error);
+            if (error) return 0;
+        }
+        const auto output = base / filename;
+        const auto status = std::filesystem::symlink_status(output, error);
+        if (status.type() != std::filesystem::file_type::not_found &&
+            (error || !std::filesystem::is_regular_file(status) ||
+             std::filesystem::hard_link_count(output, error) != 1 || error)) return 0;
+        const auto path = output.string();
+        std::FILE* file = std::fopen(path.c_str(), "wb");
+        if (!file) {
+            log(644, 1, original_data::str_00611AC8, path.c_str());
+            return 0;
+        }
+        const auto written = std::fwrite(contents.get(), 1, size, file);
+        const int close_result = std::fclose(file);
+        if (written != size || close_result != 0) {
             log(660, 1, original_data::str_00611A98);
             return 0;
         }
-        ::dk::Debug_ReleaseFree(&contents);
-        ::CloseHandle(file);
-        cursor += read_word(entry + offsetof(PackedFile, compressed_size));
+        cursor += compressed;
+        remaining -= compressed;
     }
+    if (remaining) return 0;
     receive_complete() = 1;
     return 1;
-#endif
+}
+
+} // namespace
+
+int NET_TRANS_unpack(const char* directory, void* data) {
+    // This entry point is used with a locally packed buffer. Network input
+    // uses unpack_archive directly with ANet's independently known length.
+    if (!data) return 0;
+    const auto payload_size = read_word(static_cast<const std::uint8_t*>(data) + offsetof(PackHeader, payload_size));
+    const std::size_t length = sizeof(PackHeader) + payload_size;
+    if (length < payload_size) return 0;
+    return unpack_archive(directory, data, length);
 }
 
 } // namespace dk

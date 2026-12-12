@@ -145,6 +145,7 @@ void delete_selected(UNIT* unit) {
 void group_add(int group, UNIT* unit) {
     require(group >= 0, 0x1D2, original_data::str_005F8750, original_data::str_005F8744);
     require(group < 10, 0x1D3, original_data::str_005F878C, original_data::str_005F8774);
+    if (group < 0 || group >= 10) return;
     Units_ListAdd(&unit_groups()[group], unit, unit->id, unit->team);
     unit->group_flags[group] = 1;
 }
@@ -152,6 +153,7 @@ void group_add(int group, UNIT* unit) {
 void group_remove(int group, UNIT* unit, int id) {
     require(group >= 0, 0x1DE, original_data::str_005F87BC, original_data::str_005F87B0);
     require(group < 10, 0x1DF, original_data::str_005F87F8, original_data::str_005F87E0);
+    if (group < 0 || group >= 10) return;
     if (!unit) {
         auto* node = Units_ListFind(&unit_groups()[group], id);
         if (!node) return;
@@ -5302,6 +5304,7 @@ void IGI_StdBtnTurnOff(int zone) {
 
 void IGI_StdBtnSetOnOff(int zone, int on) {
     require(zone >= 0 && zone < 98, 0x5D6, original_data::str_005F8F3C, original_data::str_005F8F24);
+    if (zone < 0 || zone >= 98) return;
     require(igi_zones()[zone].kind == 0, 0x5D7, original_data::str_005F8F88, original_data::str_005F8F60);
     set_button(zone, on != 0);
 }

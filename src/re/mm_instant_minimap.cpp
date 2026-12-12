@@ -43,7 +43,7 @@ inline auto& message_font() noexcept { return ::dk::mm_instant::active_menu.font
 inline auto& message_list() noexcept { return ::dk::mm_instant::lobby_transcript; }
 auto& player_colors() noexcept { return lobby_player_colors; }
 struct resource_colors_array_layout { int values[5]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& resource_colors() noexcept {
     static auto value = std::bit_cast<resource_colors_array_layout>(original_data::menu_resource_colors);
     return value.values;

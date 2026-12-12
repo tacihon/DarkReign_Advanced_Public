@@ -3,18 +3,17 @@
 #include "mm_instant_chat_state.h"
 #include "mm_instant_entry.h"
 #include <cstdlib>
-#ifdef _WIN32
-#include <io.h>
-#endif
 #include "mm_anet.h"
 #include "mm_asvr.h"
 #include "mm_inet.h"
 #include "mm_instant_lan.h"
 
 #include "briefing.h"
+#include "cursor.h"
 #include "dk_platform.h"
 #include "dk_globals.h"
 #include "error.h"
+#include "graph.h"
 #include "mm_instant_chat_start.h"
 #include "mm_instant_config.h"
 #include "mm_instant_desktop.h"
@@ -32,8 +31,12 @@
 #include "net_trans.h"
 #include "tactics.h"
 #include "tlog.h"
+#include "video.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #ifdef _WIN32
@@ -74,6 +77,36 @@ void close_chat_popup(Desktop* desktop, Layer* popup, int modal) {
     reinterpret_cast<Close>(table[0x44 / 4])(desktop, nullptr, popup, modal);
 }
 
+std::filesystem::path normalize_path(std::string path) {
+#ifndef _WIN32
+    std::replace(path.begin(), path.end(), '\\', '/');
+#endif
+    return std::filesystem::path(path);
+}
+
+void ensure_directory(const std::filesystem::path& directory) {
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+}
+
+void remove_file_if_exists(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto status = std::filesystem::symlink_status(path, error);
+    if (error || (!std::filesystem::is_regular_file(status) && !std::filesystem::is_symlink(status))) return;
+#ifdef _WIN32
+    if (std::filesystem::is_regular_file(status))
+        std::filesystem::permissions(path, std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::add, error);
+#endif
+    std::filesystem::remove(path, error);
+}
+
+void remove_empty_directory(const std::filesystem::path& directory) {
+    std::error_code error;
+    if (std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)))
+        std::filesystem::remove(directory, error);
+}
+
 void send_missing_minimaps() {
     auto* desktop = ::dk::mm_instant::active_menu.desktop;
     for (int slot = 0; slot < 8; ++slot) {
@@ -96,29 +129,38 @@ void send_missing_minimaps() {
 }
 
 void receive_minimap(Desktop* desktop) {
-#ifdef _WIN32
     const auto* directory = ::dk::tactics_save_state.transfers_directory;
-    const auto access = &::_access;
-    if (access(directory, 0) != 0)
-        ::CreateDirectoryA(directory, nullptr);
-    const auto path = std::string(directory) + "\\tactics.mm";
-    ::SetFileAttributesA(path.c_str(), FILE_ATTRIBUTE_NORMAL);
-    ::DeleteFileA(path.c_str());
+    const auto destination = normalize_path(directory);
+    ensure_directory(destination);
+    const auto path = destination / "tactics.mm";
+    remove_file_if_exists(path);
     NET_TRANS_set_recv_dir(directory);
     NET_SLOT_console_set_havemap(0);
     NET_SLOT_send_update();
     auto* popup = OpenChatMinimapTransfer(false);
     MenuMouseStart();
     // 00534E46–00534E9A: check an already-completed receive before the first poll.
-    while (!::dk::g_chat_ended && !NET_TRANS_take_received())
+    auto last_update = std::chrono::steady_clock::now() - std::chrono::milliseconds(16);
+    while (!::dk::g_chat_ended && !NET_TRANS_take_received()) {
         NET_poll();
+        if (Video_HasSDLWindow()) {
+            if (!Tactics_ProcessWinMessages()) {
+                ::dk::g_chat_ended = 1;
+                break;
+            }
+            const auto now = std::chrono::steady_clock::now();
+            if (now - last_update >= std::chrono::milliseconds(16)) {
+                last_update = now;
+                Cursor_UpdateFrame();
+                Graph_PageUpdate();
+            }
+        }
+        ::Sleep(10);
+    }
     if (!::dk::g_chat_ended)
-        LoadInstantScenario(path.c_str());
+        LoadInstantScenario(path.string().c_str());
     MenuMouseEnd();
     close_chat_popup(desktop, popup, 0);
-#else
-    (void)desktop;
-#endif
 }
 
 struct ChatLink {
@@ -840,7 +882,6 @@ void ChatTransferHostPoll(Mouse*) {
 }
 
 void ChatTransferClientPoll(Mouse*) {
-#ifdef _WIN32
     NET_poll();
     if (::dk::g_chat_ended) {
         finish_transfer_popup(0x18);
@@ -851,23 +892,20 @@ void ChatTransferClientPoll(Mouse*) {
         if (slot != LocalSlot() || NET_TRANS_status_player(row) != 2)
             continue;
         const char* directory = ::dk::scenario_paths.directory;
-        const auto access = &::_access;
-        const bool exists = access(directory, 0) == 0;
+        const auto destination = normalize_path(directory);
+        std::error_code error;
+        const bool exists = std::filesystem::exists(destination, error);
         const int result = exists ? ConfirmChatOverwrite() : 0x1B;
         if (result == 0x1C) {
             NET_TRANS_status_set_slot(row, slot, 5);
             NET_send_trans_player_resp(2);
         } else if (result == 0x1B) {
             if (exists) {
-                const auto set_attributes = &::SetFileAttributesA;
-                const auto erase = &::DeleteFileA;
                 enumerate_transfer_files(directory, [&](const char* name) {
-                    const auto path = std::string(directory) + "\\" + name;
-                    set_attributes(path.c_str(), FILE_ATTRIBUTE_NORMAL);
-                    erase(path.c_str());
+                    remove_file_if_exists(destination / name);
                 });
             } else {
-                ::CreateDirectoryA(directory, nullptr);
+                ensure_directory(destination);
             }
             NET_TRANS_set_recv_dir(directory);
             NET_TRANS_status_set_slot(row, slot, 3);
@@ -882,17 +920,15 @@ void ChatTransferClientPoll(Mouse*) {
     if (NET_TRANS_take_abort())
         finish_transfer_popup(0x18);
     RefreshChatTransferPopup();
-#endif
 }
 
 void RunChatTransferClient() {
-#ifdef _WIN32
     const int result = run_transfer_popup(ChatTransferClientPoll);
     if (::dk::g_chat_ended)
         return;
     if (result == 0x18) {
         NET_send_trans_player_resp(3);
-        ::RemoveDirectoryA(::dk::scenario_paths.directory);
+        remove_empty_directory(normalize_path(::dk::scenario_paths.directory));
         ::dk::g_chat_ended = 1;
         ChatStop();
         ChatPrevious();
@@ -901,7 +937,6 @@ void RunChatTransferClient() {
         ChatResetBriefingRules();
         RefreshNetworkChatSettings();
     }
-#endif
 }
 
 void ChatMapDescription(String* description) {

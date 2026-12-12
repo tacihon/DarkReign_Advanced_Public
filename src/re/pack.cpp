@@ -48,7 +48,7 @@ inline const char*& log_file() noexcept { return ::dk::g_trace_file; }
 inline std::int32_t& log_line() noexcept { return ::dk::g_trace_line; }
 inline const char*& error_file() noexcept { return ::dk::g_error_file; }
 inline std::int32_t& error_line() noexcept { return ::dk::g_error_line; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline const auto& pack_magic() noexcept { return original_data::pack_magic_initial; }
 #else
 const std::uint32_t pack_magic_storage = original_data::pack_magic_initial;
@@ -134,7 +134,7 @@ void publish_match(PackNode* pack, const PackEntry* entry, PackFileMatch* result
 
 } // namespace
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 std::uint32_t original_data::RuntimePackMagic() noexcept { return pack_magic(); }
 #endif
 

@@ -485,7 +485,7 @@ int Tactics_GetCDState() {
 }
 
 int Tactics_CDOk() {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     return 1;
 #else
     return base_authorized();

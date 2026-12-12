@@ -265,7 +265,11 @@ void CollectInstantMapRows() {
                                  int line, const char* message) {
         char path[260];
         std::sprintf(path, format, root, entry.name, entry.name);
+#ifdef DARKREIGN_RUNTIME_DATA
+        if (auto* stream = ::dk::posix::OpenAsset(path, mode)) {
+#else
         if (auto* stream = std::fopen(path, mode)) {
+#endif
             std::fclose(stream);
             return true;
         }

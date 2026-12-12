@@ -9,7 +9,7 @@ using RedwinWord = std::uint32_t;
 using RedwinProc = int (__fastcall*)(REDWIN_WINDOW*, unsigned, RedwinWord, RedwinWord, RedwinWord, RedwinWord);
 using RedwinDirectoryFilter = int (__fastcall*)(const char*);
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 class RedwinProcSlot {
 public:
     RedwinProcSlot() = default;

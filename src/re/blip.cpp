@@ -26,7 +26,7 @@ namespace {
 
 BlipInstance* blip_instances_storage{};
 inline auto& blip_instances() noexcept { return blip_instances_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& blip_last_x() noexcept {
     static int value = original_data::blip_last_x_initial;
     return value;

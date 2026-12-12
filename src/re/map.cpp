@@ -39,7 +39,7 @@ std::int32_t view_tile_width_storage{};
 inline auto& view_tile_width() noexcept { return view_tile_width_storage; }
 std::int32_t view_tile_height_storage{};
 inline auto& view_tile_height() noexcept { return view_tile_height_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& cached_view_x() noexcept {
     static std::int32_t value = original_data::cached_view_x_initial;
     return value;
@@ -65,7 +65,7 @@ inline auto& view_ready() noexcept { return view_ready_storage; }
 inline auto& view_redraw() noexcept { return map_redraw_pending; }
 std::int32_t animation_cursor_storage{};
 inline auto& animation_cursor() noexcept { return animation_cursor_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& animation_count() noexcept {
     static std::int32_t value = original_data::map_animation_count_initial;
     return value;

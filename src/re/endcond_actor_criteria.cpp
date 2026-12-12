@@ -1,6 +1,6 @@
 #include "endcond.h"
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 #include "build.h"
 #include "building_actor_record.h"
 #include "engine_trace.h"

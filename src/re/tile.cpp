@@ -19,7 +19,7 @@ const std::int32_t* tile_pack_class_storage{};
 inline auto& tile_pack_class() noexcept { return tile_pack_class_storage; }
 std::int32_t tile_count_storage{};
 inline auto& tile_count() noexcept { return tile_count_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& animation_delay() noexcept {
     static std::int32_t value = original_data::animation_delay_initial;
     return value;

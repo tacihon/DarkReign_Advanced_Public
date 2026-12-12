@@ -97,7 +97,7 @@ void label(char*& dest, std::size_t& remaining, const char* format, const char* 
 } // namespace
 
 TlogFile* FOPEN(const char* filename, const char* mode) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     return posix::OpenAsset(filename, mode);
 #else
     using Open = TlogFile* (*)(const char*, const char*);
@@ -196,7 +196,7 @@ void tlog(std::uint32_t mask, const char* format, ...) {
 }
 
 int OPEN(const char* filename, int flags, ...) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     constexpr int win_create = 0x0100;
     constexpr int win_truncate = 0x0200;
     constexpr int win_append = 0x0008;
@@ -249,14 +249,14 @@ void tlog_append_crash_summary(const char* summary) {
 void tlog_init(const char* directory) {
     if (log_ready()) return;
     char path[MAX_PATH]{};
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     std::snprintf(path, sizeof(path), "%s/%s", directory, log_path());
 #else
     Utils_MakeFN(path, directory, "", "", log_path(), "");
 #endif
     std::memcpy(log_path(), path, sizeof(path));
     if (log_clear()) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
         unlink(log_path());
 #else
         _unlink(log_path());

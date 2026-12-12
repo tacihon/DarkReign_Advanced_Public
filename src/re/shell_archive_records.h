@@ -237,7 +237,7 @@ inline Node* build(const std::vector<Section>& sections) {
     return root.release();
 }
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline Node* load(const char* path) {
     auto& platform = portmaster::EnginePlatform::current();
     const auto close = [&platform](std::FILE* file) { platform.close_asset_stream(file); };

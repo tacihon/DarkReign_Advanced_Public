@@ -341,7 +341,7 @@ PackManFile* PackMan_OpenFile(const char* path, const Int* class_id) {
         result->clipped = 0;
         return result;
     }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     auto* stream = posix::OpenAsset(path, original_data::str_005EB68C);
 #else
     auto* stream = std::fopen(path, original_data::str_005EB68C);
@@ -501,7 +501,7 @@ PackStream* pak_open(const char* path, const char* mode) {
         pak_is_packed() = 1;
         return pak_match().stream;
     }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     return posix::OpenAsset(path, mode);
 #else
     return std::fopen(path, mode);

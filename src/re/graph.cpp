@@ -32,7 +32,7 @@ inline auto& raw_palette() noexcept { return raw_palette_storage; }
 Rgbx expanded_palette_storage[256]{};
 inline auto& expanded_palette() noexcept { return expanded_palette_storage; }
 std::uint8_t cursor_background_pixels[32 * 32]{};
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 TILE_BITMAP cursor_background{};
 #else
 TILE_BITMAP cursor_background{cursor_background_pixels,
@@ -47,7 +47,7 @@ std::uint8_t pcx_header_storage[128]{};
 inline auto& pcx_header() noexcept { return pcx_header_storage; }
 float radar_zero_storage{};
 inline auto& radar_zero() noexcept { return radar_zero_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& radar_period() noexcept {
     static float value = original_data::radar_constants.period;
     return value;
@@ -76,7 +76,7 @@ inline auto& radar_reciprocal() noexcept { return radar_reciprocal_storage; }
 #endif
 std::uint8_t circle_steps_storage[512]{};
 inline auto& circle_steps() noexcept { return circle_steps_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& old_circle_initial_angle() noexcept {
     static double value = original_data::radar_constants.initial_angle;
     return value;
@@ -252,7 +252,7 @@ void clipped_blit(TILE_BITMAP* dest, const GRAPH_CLIP_RECT* clip, GRAPH_DIRTY_GR
 
 } // namespace
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 void original_data::RefreshGraphRuntimeData() {
     cursor_background = {cursor_background_pixels,
         static_cast<std::uint32_t>(cursor_background_dimensions[0]),

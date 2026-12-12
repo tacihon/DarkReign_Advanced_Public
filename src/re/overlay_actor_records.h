@@ -3,7 +3,7 @@
 #include "anim_records.h"
 #include "overlay_type_records.h"
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 namespace dk {
 
 // Sortdisp bucket and connected-series links are independent.

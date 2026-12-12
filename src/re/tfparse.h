@@ -57,7 +57,7 @@ std::int32_t Textfile_GetInt3Function(TextfileParser* parser, const char* name, 
 std::int32_t Textfile_GetInt4Function(TextfileParser* parser, const char* name, std::int32_t* a, std::int32_t* b, std::int32_t* c, std::int32_t* d);
 std::int32_t Textfile_GetInt5Function(TextfileParser* parser, const char* name, std::int32_t* a, std::int32_t* b, std::int32_t* c, std::int32_t* d, std::int32_t* e);
 std::int32_t Textfile_GetStr1Int1Function(TextfileParser* parser, const char* name, char* text, std::int32_t* number, std::int32_t capacity);
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 [[noreturn]]
 #endif
 void _tferr(TextfileParser* parser, const char* format, ...);

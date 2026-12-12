@@ -51,7 +51,7 @@ struct StaticLabelBox {
 inline std::uint32_t& default_object_flags() noexcept { return ::dk::g_desktop_default_flags; }
 inline auto& popup_desktop() noexcept { return ::dk::mm_instant::active_native_desktop; }
 struct popup_results_array_layout { int values[5]; };
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& popup_results() noexcept {
     static auto value = std::bit_cast<popup_results_array_layout>(original_data::menu_popup_results);
     return value.values;

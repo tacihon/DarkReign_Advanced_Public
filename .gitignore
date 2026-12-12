@@ -12,3 +12,6 @@ __pycache__/
 /dkreign.map
 /portmaster-ai-complete-reference.md
 /local_*.cmd
+# Local-only Antigravity agent rules and roadmap.
+/AGENTS.md
+/.agents/

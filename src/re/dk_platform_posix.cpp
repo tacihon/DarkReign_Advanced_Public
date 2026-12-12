@@ -35,6 +35,16 @@ std::string LowerAscii(std::string text) {
     return text;
 }
 
+#ifndef DARKREIGN_PORTMASTER
+bool IsScenarioSubpath(const fs::path& relative) {
+    auto part = relative.begin();
+    const auto end = relative.end();
+    if (part == end || LowerAscii(part->string()) != "dark") return false;
+    if (++part == end || LowerAscii(part->string()) != "scenario") return false;
+    return ++part != end && !part->empty() && *part != ".";
+}
+#endif
+
 bool Exists(const fs::path& path) {
     std::error_code error;
     return fs::exists(path, error);
@@ -522,10 +532,33 @@ std::string ResolveAssetPath(const char* rel_path, bool for_write) {
         directory_cache.clear();
         const auto* root = extension == ".cfg" ? &conf_root :
             (extension == ".sav" || extension == ".prg" ? &save_root : nullptr);
-        if (!root || root->empty()) return {};
-        const auto result = ResolveComponents(*root, relative).string();
-        directory_cache.clear();
-        return result;
+        if (root) {
+            if (root->empty()) return {};
+            const auto result = ResolveComponents(*root, relative).string();
+            directory_cache.clear();
+            return result;
+        }
+#ifndef DARKREIGN_PORTMASTER
+        if (!game_root.empty()) {
+            if (LowerAscii(relative.begin()->string()) == LowerAscii(game_root.filename().string())) {
+                relative = relative.lexically_relative(*relative.begin());
+            }
+            if (IsScenarioSubpath(relative)) {
+                const auto resolved = ResolveComponents(game_root, relative);
+                directory_cache.clear();
+                // Do not follow links from the writable subtree into read-only assets.
+                auto path = game_root;
+                for (const auto& part : resolved.lexically_relative(game_root)) {
+                    path /= part;
+                    std::error_code error;
+                    if (fs::is_symlink(fs::symlink_status(path, error)) ||
+                        (error && error != std::errc::no_such_file_or_directory)) return {};
+                }
+                return resolved.string();
+            }
+        }
+#endif
+        return {};
     }
     if (extension == ".sav" || extension == ".prg") {
         return ResolveComponents(save_root.empty() ? fs::path(".") : save_root, relative).string();

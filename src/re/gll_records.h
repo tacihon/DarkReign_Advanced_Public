@@ -8,7 +8,7 @@ namespace dk {
 struct GLL_NODE {
     StoredData<GLL_NODE> next;
     StoredData<GLL_NODE> previous;
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
     // The API selects the interpretation; all 32 bits remain available
     // to integer lists, so there is no in-band pointer/integer tag.
     std::uint32_t data_word;
@@ -29,7 +29,7 @@ struct GLL {
 DK_ASSERT_SIZE(GLL_NODE, 0xC);
 DK_ASSERT_OFFSET(GLL_NODE, next, 0);
 DK_ASSERT_OFFSET(GLL_NODE, previous, 4);
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 DK_ASSERT_OFFSET(GLL_NODE, data_word, 8);
 #else
 DK_ASSERT_OFFSET(GLL_NODE, data, 8);

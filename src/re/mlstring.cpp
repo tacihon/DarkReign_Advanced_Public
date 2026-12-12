@@ -71,7 +71,7 @@ char* load_text(const char* filename, bool packed, std::uint32_t& size) {
         return static_cast<char*>(buffer);
     }
 
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     const auto stream = posix::OpenAsset(filename, original_data::str_005D48F8);
 #else
     const auto stream = std::fopen(filename, original_data::str_005D48F8);

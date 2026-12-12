@@ -32,7 +32,7 @@ namespace {
 
 StaticLabel *transfer_row_light{}, *transfer_progress_light{};
 StaticLabel* transfer_player_rows[8][2]{};
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 int& runtime_transfer_progress_x() noexcept {
     static int value = original_data::menu_transfer_progress_initial;
     return value;
@@ -295,7 +295,7 @@ void RefreshChatTransferPopup() {
         if (player_status == 3)
             row_light->base.rect.coordinates.y = origin.y + 48 + index * 13;
     }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     auto& progress = runtime_transfer_progress_x();
 #else
     auto& progress = transfer_progress_x;

@@ -258,7 +258,7 @@ int NET_init(int topology) {
     } else if (topology == 1 || topology == 4) {
         CommParameters parameters{};
         parameters.reqLen = sizeof(parameters);
-        parameters.portnum = 0x11D3;
+        parameters.portnum = (topology == 1) ? 0x52A5 : 0x11D3;
         // Two peers on the same machine cannot both bind the stock port.
         char ephemeral[2]{};
         if (GetEnvironmentVariableA("DARKREIGN_ANET_EPHEMERAL_PORT", ephemeral, sizeof(ephemeral)) == 1 &&

@@ -3,6 +3,7 @@
 #include "activlink_list.h"
 #include "bmp.h"
 #include "crc32.h"
+#include "cursor.h"
 #include "debug.h"
 #include "dk_globals.h"
 #include "dk_imports.h"
@@ -24,6 +25,7 @@
 #include "mm_instant_poll.h"
 #include "mm_instant_scrolltext.h"
 #include "mm_instant_shared_pages.h"
+#include "mm_mouse.h"
 #include "net.h"
 #include "net_round.h"
 #include "net_server.h"
@@ -47,12 +49,102 @@
 #include "commapi.h"
 #include "anet.h"
 
+extern "C" std::uint32_t dp_crc32(unsigned char* buffer, int length);
+
 namespace {
 
 void check(bool condition, std::source_location source = std::source_location::current()) {
     if (condition) return;
     std::fprintf(stderr, "%s:%u: network fixture failed\n", source.file_name(), source.line());
     std::exit(1);
+}
+
+void menu_wait_cursor_sentinel(const std::filesystem::path& scratch) {
+    using namespace dk;
+    using namespace dk::mm_instant;
+    std::filesystem::create_directories(scratch);
+    const auto path = scratch / "wait-cursor.crs";
+    {
+        std::ofstream output(path, std::ios::binary);
+        const auto write_word = [&](std::uint32_t word) {
+            output.write(reinterpret_cast<const char*>(&word), sizeof(word));
+        };
+        output.write("CRSR", 4);
+        write_word(0x200);
+        write_word(1);
+        constexpr std::array<char, 1024> image{};
+        output.write(image.data(), image.size());
+        write_word(0x37);
+        for (int i = 0; i < 0x37; ++i) {
+            write_word(0);
+            write_word(0);
+            write_word(1);
+            write_word(0);
+        }
+        check(static_cast<bool>(output));
+    }
+    check(Cursor_Load(path.string().c_str()) == 1);
+    check(menu_cursor_worker == nullptr);
+    MenuMouseStart();
+    check(menu_cursor_worker && menu_cursor_worker->thread == nullptr && menu_cursor_worker->id == 0);
+    auto* const sentinel = menu_cursor_worker;
+    MenuMouseStart();
+    check(menu_cursor_worker == sentinel);
+    MenuMouseEnd();
+    check(menu_cursor_worker == nullptr);
+    Cursor_Done();
+    check(std::filesystem::remove(path));
+}
+
+void activnet_game_join_preserves_server() {
+    using namespace dk;
+    check(NET_init(0));
+    const auto sink = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    check(sink != INVALID_SOCKET);
+    sockaddr_in loopback{};
+    loopback.sin_family = AF_INET;
+    loopback.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    check(bind(sink, reinterpret_cast<const sockaddr*>(&loopback), sizeof(loopback)) == 0);
+    int address_size = sizeof(loopback);
+    check(getsockname(sink, reinterpret_cast<sockaddr*>(&loopback), &address_size) == 0);
+    char endpoint[32]{};
+    std::snprintf(endpoint, sizeof(endpoint), "127.0.0.1:%u", static_cast<unsigned>(ntohs(loopback.sin_port)));
+    auto* const context = net_anet_context();
+    const auto saved_identity = network_identity;
+    std::strcpy(network_identity.server_name, endpoint);
+    constexpr dp_species_t session_type = 0x29D;
+    check(anet::dpSetGameServerEx(context, endpoint, session_type) == dp_RES_OK);
+    auto* const native_context = static_cast<dp_t*>(context);
+    char selected[32]{};
+    dp_species_t selected_type{};
+    check(dpGetGameServerEx(native_context, selected, sizeof(selected), &selected_type) == dp_RES_OK);
+
+    // A concrete room descriptor with new players disabled fails synchronously.
+    dp_session_t room{};
+    room.karma = 1;
+    room.sessionType = session_type;
+    room.maxPlayers = 8;
+    check(anet::dpResolveHostname(context, endpoint, room.adrMaster) == dp_RES_OK);
+    NET_SESSION_DESC descriptor{};
+    static_assert(sizeof(room) == sizeof(descriptor));
+    std::memcpy(&descriptor, &room, sizeof(descriptor));
+    check(NET_SESSION_connect(&descriptor) == 0 && !NET_SESSION_connected());
+    char after[32]{};
+    dp_species_t after_type{};
+    check(dpGetGameServerEx(native_context, after, sizeof(after), &after_type) == dp_RES_OK);
+    check(std::strcmp(selected, after) == 0 && selected_type == after_type && after_type == session_type);
+    // The getter can retain the server name after its handle has closed.
+    check(anet::dpOpen(context, nullptr, nullptr, nullptr) == dp_RES_OK);
+    check(anet::dpClose(context) == dp_RES_OK);
+    check(closesocket(sink) == 0);
+    check(NET_done());
+    network_identity = saved_identity;
+}
+
+void anet_crc32_32bit() {
+    unsigned char input[] = "123456789";
+    // ANet shifts MSB-first with polynomial 0x04C11DB7 (CRC-32/BZIP2).
+    check(dp_crc32(input, 9) == 0xFC891918U);
 }
 
 void activnet_failure(const std::filesystem::path& scratch) {
@@ -774,6 +866,49 @@ void transfers(const std::filesystem::path& scratch) {
     std::filesystem::remove(destination);
 }
 
+void transfer_required_new_directory(const std::filesystem::path& scratch) {
+    using namespace dk;
+    namespace fs = std::filesystem;
+    const auto fixture = scratch / "required-transfer";
+    const auto source = fixture / "source";
+    const auto destination = fixture / "new" / "destination";
+    check(fs::create_directories(source));
+    constexpr char filename[] = "map.dat";
+    constexpr char file_list[] = "map.dat\0";
+    constexpr char contents[] = "required map data";
+    {
+        std::ofstream file(source / filename, std::ios::binary);
+        file.write(contents, sizeof(contents));
+        check(static_cast<bool>(file));
+    }
+
+    NET_TRANS_reset();
+    NET_TRANS_status_set_required();
+    check(NET_TRANS_take_required() && !NET_TRANS_take_required());
+    check(!fs::exists(destination));
+    check(NET_TRANS_set_recv_dir(destination.string().c_str()));
+    std::array<std::uint8_t, 1024> packet{};
+    auto length = static_cast<std::uint32_t>(packet.size());
+    check(NET_TRANS_pack(source.string().c_str(), file_list, packet.data(), &length));
+    const auto old_role = net_console_is_host();
+    net_console_is_host() = 0;
+    const AnetPlayerData truncated{length - 1, 1, 0, packet.data()};
+    check(!NET_TRANS_recv_complete(1, &truncated) && !NET_TRANS_take_received() && !fs::exists(destination));
+    const AnetPlayerData received{length, 1, 0, packet.data()};
+    check(NET_TRANS_recv_complete(1, &received) && NET_TRANS_take_received() && !NET_TRANS_take_received());
+    net_console_is_host() = old_role;
+    {
+        std::ifstream file(destination / filename, std::ios::binary);
+        std::array<char, sizeof(contents)> unpacked{};
+        file.read(unpacked.data(), unpacked.size());
+        check(file.gcount() == static_cast<std::streamsize>(unpacked.size()) &&
+              file.peek() == std::char_traits<char>::eof());
+        check(std::memcmp(unpacked.data(), contents, sizeof(contents)) == 0);
+    }
+    NET_TRANS_reset();
+    fs::remove_all(fixture);
+}
+
 void lobby_icons(const std::filesystem::path& runtime) {
     using namespace dk;
     using namespace dk::mm_instant;
@@ -1277,8 +1412,12 @@ int main(int argc, char** argv) {
     sessions();
     directory_checksums(scratch);
     transfers(scratch);
+    transfer_required_new_directory(scratch);
     network_checksums(scratch);
     activnet_failure(scratch);
+    activnet_game_join_preserves_server();
+    anet_crc32_32bit();
+    menu_wait_cursor_sentinel(scratch);
     crash_logger(argv[0], scratch);
     std::filesystem::remove(scratch);
     lobby_icons(std::filesystem::absolute(argv[2]));

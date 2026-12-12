@@ -2,7 +2,7 @@
 
 #include "part_type_record.h"
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 namespace dk {
 
 struct DISPLAY_ELEMENT;

@@ -15,7 +15,7 @@ auto crt_print() { return &std::fprintf; }
 auto crt_write() { return &std::fwrite; }
 auto crt_seek() { return &std::fseek; }
 auto crt_open() {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     return &posix::OpenAsset;
 #else
     return &std::fopen;

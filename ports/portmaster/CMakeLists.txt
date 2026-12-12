@@ -127,7 +127,7 @@ add_library(darkreign-portmaster-engine STATIC
     runtime/unit_postprocess.cpp
     runtime/user_profile.cpp
 )
-target_compile_definitions(darkreign-portmaster-engine PUBLIC DARKREIGN_PORTMASTER)
+target_compile_definitions(darkreign-portmaster-engine PUBLIC DARKREIGN_PORTMASTER DARKREIGN_RUNTIME_DATA)
 target_include_directories(darkreign-portmaster-engine PUBLIC "${darkreign_engine_dir}")
 target_link_libraries(darkreign-portmaster-engine PUBLIC darkreign-portmaster-runtime)
 

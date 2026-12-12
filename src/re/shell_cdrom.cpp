@@ -40,7 +40,7 @@ int CD_SelectVolume(const char*) {
 }
 
 const char* CD_GetVolumeName(char drive) {
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
     (void)drive;
     return nullptr;
 #else

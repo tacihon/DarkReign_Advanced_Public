@@ -1,4 +1,7 @@
 #include "me_desktop.h"
+#ifndef _WIN32
+#include "dk_platform_posix.h"
+#endif
 #include "me_orders.h"
 #include <cstdio>
 #include "me_bigmap.h"
@@ -410,7 +413,11 @@ NativePoint* SpriteTileOrigin(NativePoint* screen, const SPRITE* sprite, const N
 void AddBannerText(ME_EDITOR_PREFIX*, void*, Layer* box, const char* path) {
     auto* font = map_editor.fonts[1];
     const bool proportional = ::dk::g_latin_fonts != 0;
+#ifdef _WIN32
     const auto fopen = &std::fopen;
+#else
+    const auto fopen = &posix::OpenAsset;
+#endif
     const auto fgets = &std::fgets;
     const auto strtok = &std::strtok;
     auto* file = fopen(path, proportional ? original_data::str_005FFF88 : original_data::str_005FFFE0);

@@ -55,7 +55,7 @@ int fade_step_storage{};
 inline auto& fade_step() noexcept { return fade_step_storage; }
 WindowClass* classes_storage{};
 inline auto& classes() noexcept { return classes_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 inline auto& scrollbar_width() noexcept {
     static int value = original_data::scrollbar_width_initial;
     return value;

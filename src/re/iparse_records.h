@@ -1,7 +1,7 @@
 #pragma once
 
 #include "dk_platform.h"
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 #include "linklist.h"
 #endif
 
@@ -34,7 +34,7 @@ struct IParseStructure {
     StoredData<IParseStructure> next;
 };
 
-#if !defined(DARKREIGN_PORTMASTER)
+#if !defined(DARKREIGN_RUNTIME_DATA)
 struct C_LIST_CELL {
     StoredData<void> data;
     StoredData<C_LIST_CELL> next, previous;

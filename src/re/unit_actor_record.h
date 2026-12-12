@@ -2,7 +2,7 @@
 
 #include "unit_type_record.h"
 
-#if defined(DARKREIGN_PORTMASTER)
+#if defined(DARKREIGN_RUNTIME_DATA)
 #include "building_id_record.h"
 #include "seemap_records.h"
 #include "unit_id_record.h"

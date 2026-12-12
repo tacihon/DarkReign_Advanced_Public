@@ -61,7 +61,7 @@ inline int& view_tile_x() noexcept { return ::dk::view_tile_coordinates.x; }
 inline int& view_tile_y() noexcept { return ::dk::view_tile_coordinates.y; }
 int build_state_storage{};
 inline auto& build_state() noexcept { return build_state_storage; }
-#ifdef DARKREIGN_PORTMASTER
+#ifdef DARKREIGN_RUNTIME_DATA
 BUILD_ID& business_cursor() noexcept {
     static BUILD_ID value{nullptr, original_data::business_cursor_initial[1]};
     return value;

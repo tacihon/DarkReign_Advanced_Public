@@ -2873,6 +2873,7 @@ void game_view_drag() {
             IGI_SetFullScreenMouseBounds();
             operation = 0;
             drag_scroll_state = {};
+            Video_ClearSubpixelScroll();
             scroll_drag_moved();
             return;
         }
@@ -2928,6 +2929,21 @@ void game_view_drag() {
             }
             vx = static_cast<std::int16_t>(std::clamp(drag_scroll_state.vel_x / 30.0, -32000.0, 32000.0));
             vy = static_cast<std::int16_t>(std::clamp(drag_scroll_state.vel_y / 30.0, -32000.0, 32000.0));
+            if (adv::Help_IsOpen()) {
+                Video_ClearSubpixelScroll();
+            } else {
+                const int view_w = Map_ViewPixelXSize();
+                const int view_h = Map_ViewPixelYSize();
+                const int max_px = (std::max)(0, map_width() * 24 - view_w);
+                const int max_py = (std::max)(0, map_height() * 24 - view_h);
+                float sub_x = static_cast<float>(drag_scroll_state.accum_x);
+                float sub_y = static_cast<float>(drag_scroll_state.accum_y);
+                if ((::dk::view_pixel_origin.x <= 0 && sub_x < 0.0f) ||
+                    (::dk::view_pixel_origin.x >= max_px && sub_x > 0.0f)) sub_x = 0.0f;
+                if ((::dk::view_pixel_origin.y <= 0 && sub_y < 0.0f) ||
+                    (::dk::view_pixel_origin.y >= max_py && sub_y > 0.0f)) sub_y = 0.0f;
+                Video_SetSubpixelScroll(sub_x, sub_y, 0, 32, view_w, view_h);
+            }
             Mouse_SetPosition(cx, cy);
             constrain_minimap_frame();
         } else if (mouse_moved_from_origin(4)) {
@@ -3044,6 +3060,8 @@ void IGI_ZHandlerAPGAME(int event) {
             if (operation == 2) {
                 IGI_SetFullScreenMouseBounds();
                 operation = 0;
+                drag_scroll_state = {};
+                Video_ClearSubpixelScroll();
                 if (!scroll_drag_moved() && !adv::StarCraftControls()) IGI_RightClickDeselect();
             }
             break;

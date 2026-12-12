@@ -155,6 +155,7 @@ struct SdlState {
     bool backdrop_active = false;
     int backdrop_w = 0, backdrop_h = 0;
     std::vector<std::uint32_t> backdrop_rgba;
+    video_gl::SubpixelScroll subpixel_scroll{};
 #endif
 };
 
@@ -730,6 +731,7 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     if (!detail && !g_sdl.first_frame_presented) detail = &g_sdl.startup_present_error;
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.presenter.SetOverlays(g_sdl.overlays);
+    g_sdl.presenter.SetSubpixelScroll(g_sdl.subpixel_scroll);
     if (gpu_palette && g_sdl.backdrop_active && !g_sdl.backdrop_rgba.empty()) {
         g_sdl.presenter.SetShellBackdrop(g_sdl.backdrop_rgba.data(), g_sdl.backdrop_w, g_sdl.backdrop_h);
     } else {
@@ -945,6 +947,7 @@ void release_frame_locked() {
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.overlays.clear();
     g_sdl.fog_active = false;
+    g_sdl.subpixel_scroll = {};
     g_sdl.fog_corners.clear();
     g_sdl.pre_fog_buffer.clear();
     g_sdl.fog_ui_mask.clear();
@@ -1859,6 +1862,7 @@ int Video_FlipMovieFrame(const PALETTEENTRY* colors) {
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.overlays.clear();
     g_sdl.fog_active = false;
+    g_sdl.subpixel_scroll = {};
 #endif
     // Apply the palette to the new frame without presenting the old frame again.
     set_palette_locked(colors, 0, 256);
@@ -2044,6 +2048,24 @@ void Video_ReleaseMovieFrame() {
 #endif
 }
 
+void Video_SetSubpixelScroll(float offset_x, float offset_y,
+                             int clip_x, int clip_y, int clip_w, int clip_h) {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.subpixel_scroll = {offset_x, offset_y, clip_x, clip_y, clip_w, clip_h};
+#else
+    (void)offset_x; (void)offset_y;
+    (void)clip_x; (void)clip_y; (void)clip_w; (void)clip_h;
+#endif
+}
+
+void Video_ClearSubpixelScroll() {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.subpixel_scroll = {};
+#endif
+}
+
 void Video_Set_Brightness_Level(int value) {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
     brightness() = static_cast<std::int8_t>(std::clamp(value, 1, 9));
@@ -2093,6 +2115,7 @@ void Video_ClearPrimary() {
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.overlays.clear();
     g_sdl.fog_active = false;
+    g_sdl.subpixel_scroll = {};
 #endif
     if (g_sdl.primary_buffer.empty()) return;
     std::memset(g_sdl.primary_buffer.data(), 0, g_sdl.primary_buffer.size());

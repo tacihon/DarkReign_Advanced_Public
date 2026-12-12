@@ -56,6 +56,12 @@ struct FogLayer {
     const std::uint32_t* ui_mask = nullptr;
     int mask_w = 0, mask_h = 0;
 };
+
+struct SubpixelScroll {
+    float offset_x = 0.0f;
+    float offset_y = 0.0f;
+    int clip_x = 0, clip_y = 0, clip_w = 0, clip_h = 0;
+};
 #endif
 
 bool IsDesktopVersionSupported(const char* version) noexcept;
@@ -106,6 +112,8 @@ public:
     bool DrawMovieFrame(const std::uint8_t* bgra, int width, int height,
                         int drawable_width, int drawable_height, std::string* error = nullptr);
     void ReleaseMovieFrame() noexcept;
+    void SetSubpixelScroll(const SubpixelScroll& scroll) noexcept;
+    void ClearSubpixelScroll() noexcept;
 #endif
     bool AllocateFrame(int width, int height, bool linear, std::string& error);
     void ReleaseFrame();
@@ -202,6 +210,9 @@ private:
     int final_grade_on_location_ = -1;
     int final_sharpen_location_ = -1;
     int final_bloom_location_ = -1;
+    int final_subpixel_rect_location_ = -1;
+    int final_subpixel_shift_location_ = -1;
+    SubpixelScroll subpixel_scroll_{};
     int xbr_size_location_ = -1;
     int bloom_extract_size_location_ = -1;
     int bloom_blur_size_location_ = -1;

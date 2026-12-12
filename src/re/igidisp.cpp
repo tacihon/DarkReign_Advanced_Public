@@ -2693,6 +2693,7 @@ void IGI_DoEdgeScroll(int left, int right, int top, int bottom) {
         edge_scroll_state.accum_x = 0.0;
         edge_scroll_state.accum_y = 0.0;
         edge_scroll_state.ramp = 0.0;
+        Video_ClearSubpixelScroll();
         ::dk::IGI_SliderUpdateUserValue(83);
         return;
     }
@@ -2739,6 +2740,21 @@ void IGI_DoEdgeScroll(int left, int right, int top, int bottom) {
         edge_scroll_state.ramp = (std::min)(50.0 - base_speed, edge_scroll_state.ramp + 30.0 * dt);
     } else if (step_x != 0 || step_y != 0) {
         edge_scroll_state.ramp = 0.0;
+    }
+    if (adv::Help_IsOpen()) {
+        Video_ClearSubpixelScroll();
+    } else {
+        const int view_w = Map_ViewPixelXSize();
+        const int view_h = Map_ViewPixelYSize();
+        const int max_px = (std::max)(0, map_width() * 24 - view_w);
+        const int max_py = (std::max)(0, map_height() * 24 - view_h);
+        float sub_x = static_cast<float>(edge_scroll_state.accum_x);
+        float sub_y = static_cast<float>(edge_scroll_state.accum_y);
+        if ((::dk::view_pixel_origin.x <= 0 && sub_x < 0.0f) ||
+            (::dk::view_pixel_origin.x >= max_px && sub_x > 0.0f)) sub_x = 0.0f;
+        if ((::dk::view_pixel_origin.y <= 0 && sub_y < 0.0f) ||
+            (::dk::view_pixel_origin.y >= max_py && sub_y > 0.0f)) sub_y = 0.0f;
+        Video_SetSubpixelScroll(sub_x, sub_y, 0, 32, view_w, view_h);
     }
     scroll_latch() = 1;
 }
@@ -3309,6 +3325,7 @@ void IGI_InitDisplayInfo() {
     ::dk::igi_button_art[0].source_x = 0;
     scroll_latch() = 0;
     edge_scroll_state = {};
+    Video_ClearSubpixelScroll();
     ::dk::igi_display_skip = 0;
     ::dk::igi_button_art[0].width = 71;
     ::dk::igi_button_art[0].text_y = 5;
@@ -3371,6 +3388,7 @@ void IGI_InitDisp() {
 }
 
 void IGI_CloseDisp() {
+    Video_ClearSubpixelScroll();
     IGI_FreeGraphics();
     IGI_DoneClocks();
     if (::dk::NET_multiplay()) {

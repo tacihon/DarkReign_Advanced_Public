@@ -425,6 +425,8 @@ const char* DesktopFragmentShaderSource() noexcept {
            "uniform int u_grade_on;\n"
            "uniform float u_sharpen;\n"
            "uniform float u_bloom;\n"
+           "uniform vec4 u_subpixel_rect;\n"
+           "uniform vec2 u_subpixel_shift;\n"
            "layout(location = 0) out vec4 o_color;\n"
            "vec3 tx(vec2 p) { return texture(u_frame, (p + 0.5) / u_size).rgb; }\n"
            "float lz(float x) {\n"
@@ -435,12 +437,19 @@ const char* DesktopFragmentShaderSource() noexcept {
            "    return 2.0 * sin(a) * sin(a * 0.5) / (a * a);\n"
            "}\n"
            "void main() {\n"
-           "    vec4 base = texture(u_frame, v_uv);\n"
+           "    vec2 uv = v_uv;\n"
+           "    if ((u_subpixel_shift.x != 0.0 || u_subpixel_shift.y != 0.0) &&\n"
+           "        v_uv.x >= u_subpixel_rect.x && v_uv.x < u_subpixel_rect.z &&\n"
+           "        v_uv.y >= u_subpixel_rect.y && v_uv.y < u_subpixel_rect.w) {\n"
+           "        vec2 pad = 0.5 / u_size;\n"
+           "        uv = clamp(v_uv + u_subpixel_shift, u_subpixel_rect.xy + pad, u_subpixel_rect.zw - pad);\n"
+           "    }\n"
+           "    vec4 base = texture(u_frame, uv);\n"
            "    vec3 c;\n"
            "    if (u_mode == 0) {\n"
            "        c = base.rgb;\n"
            "    } else {\n"
-           "        vec2 t = v_uv * u_size - 0.5;\n"
+           "        vec2 t = uv * u_size - 0.5;\n"
            "        vec2 b = floor(t);\n"
            "        vec2 f = t - b;\n"
            "        vec4 wx, wy;\n"
@@ -466,10 +475,10 @@ const char* DesktopFragmentShaderSource() noexcept {
            "    }\n"
            "    if (u_sharpen > 0.0) {\n"
            "        vec2 s = 1.0 / u_size;\n"
-           "        vec3 b = texture(u_frame, v_uv + vec2(0.0, -s.y)).rgb;\n"
-           "        vec3 d = texture(u_frame, v_uv + vec2(-s.x, 0.0)).rgb;\n"
-           "        vec3 f = texture(u_frame, v_uv + vec2(s.x, 0.0)).rgb;\n"
-           "        vec3 h = texture(u_frame, v_uv + vec2(0.0, s.y)).rgb;\n"
+           "        vec3 b = texture(u_frame, uv + vec2(0.0, -s.y)).rgb;\n"
+           "        vec3 d = texture(u_frame, uv + vec2(-s.x, 0.0)).rgb;\n"
+           "        vec3 f = texture(u_frame, uv + vec2(s.x, 0.0)).rgb;\n"
+           "        vec3 h = texture(u_frame, uv + vec2(0.0, s.y)).rgb;\n"
            "        vec3 mn = min(min(min(d, c), min(f, b)), h);\n"
            "        vec3 mx = max(max(max(d, c), max(f, b)), h);\n"
            "        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));\n"
@@ -478,7 +487,7 @@ const char* DesktopFragmentShaderSource() noexcept {
            "        c = clamp((c + (b + d + f + h) * w) / (1.0 + 4.0 * w), 0.0, 1.0);\n"
            "    }\n"
            "    if (u_bloom > 0.0) {\n"
-           "        vec3 glow = clamp(texture(u_bloom_tex, v_uv).rgb * u_bloom, 0.0, 1.0);\n"
+           "        vec3 glow = clamp(texture(u_bloom_tex, uv).rgb * u_bloom, 0.0, 1.0);\n"
            "        c = 1.0 - (1.0 - c) * (1.0 - glow);\n"
            "    }\n"
            "    if (u_grade_on != 0) {\n"
@@ -773,6 +782,8 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     final_grade_on_location_ = api.glGetUniformLocation(program_, "u_grade_on");
     final_sharpen_location_ = api.glGetUniformLocation(program_, "u_sharpen");
     final_bloom_location_ = api.glGetUniformLocation(program_, "u_bloom");
+    final_subpixel_rect_location_ = api.glGetUniformLocation(program_, "u_subpixel_rect");
+    final_subpixel_shift_location_ = api.glGetUniformLocation(program_, "u_subpixel_shift");
     // xBR is optional: without it, frames fall back to smooth scaling.
     std::string xbr_error;
     xbr_program_ = LinkDesktopProgram(api, DesktopXbrShaderSource(), xbr_error);
@@ -902,7 +913,7 @@ void Presenter::Close() {
     fog_grid_w_ = fog_grid_h_ = fog_mask_w_ = fog_mask_h_ = 0;
     fog_layer_ = {};
     fog_was_active_ = false;
-    backdrop_texture_ = 0;
+    subpixel_scroll_ = {};
     backdrop_width_ = backdrop_height_ = 0;
     backdrop_active_ = backdrop_was_active_ = false;
     pending_backdrop_rgba_.clear();
@@ -910,6 +921,7 @@ void Presenter::Close() {
     pending_backdrop_dirty_ = false;
     movie_texture_ = 0;
     movie_width_ = movie_height_ = 0;
+    subpixel_scroll_ = {};
     cached_fog_corners_.clear();
     bloom_extract_program_ = bloom_blur_program_ = bloom_sampler_ = overlay_program_ = 0;
     overlays_.clear();
@@ -1269,6 +1281,14 @@ void Presenter::ReleaseMovieFrame() noexcept {
     movie_width_ = movie_height_ = 0;
 }
 
+void Presenter::SetSubpixelScroll(const SubpixelScroll& scroll) noexcept {
+    subpixel_scroll_ = scroll;
+}
+
+void Presenter::ClearSubpixelScroll() noexcept {
+    subpixel_scroll_ = {};
+}
+
 bool Presenter::DrawMovieFrame(const std::uint8_t* bgra, int width, int height,
                                int drawable_width, int drawable_height, std::string* error) {
     if (!gl_ || !program_ || !bgra || width <= 0 || height <= 0 ||
@@ -1301,6 +1321,8 @@ bool Presenter::DrawMovieFrame(const std::uint8_t* bgra, int width, int height,
     api.glProgramUniform1f(program_, final_sharpen_location_, 0.0f);
     api.glProgramUniform1f(program_, final_bloom_location_, 0.0f);
     api.glProgramUniform1i(program_, final_grade_on_location_, 0);
+    api.glProgramUniform4f(program_, final_subpixel_rect_location_, 0.0f, 0.0f, 0.0f, 0.0f);
+    api.glProgramUniform2f(program_, final_subpixel_shift_location_, 0.0f, 0.0f);
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0, 0, 0, 1);
@@ -1324,6 +1346,9 @@ void Presenter::RenderOverlays(Viewport viewport, int drawable_height) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_SCISSOR_TEST);
+    const bool subpixel_on = !backdrop_active_ && active_filter_ != Filter::nearest &&
+                             subpixel_scroll_.clip_w > 0 && subpixel_scroll_.clip_h > 0 &&
+                             (subpixel_scroll_.offset_x != 0.0f || subpixel_scroll_.offset_y != 0.0f);
     for (const auto& cmd : overlays_) {
         const int cx0 = std::clamp(cmd.clip_x, 0, width_);
         const int cy0 = std::clamp(cmd.clip_y, 0, height_);
@@ -1339,8 +1364,22 @@ void Presenter::RenderOverlays(Viewport viewport, int drawable_height) {
         const int sh = wy1 - wy0;
         if (sw <= 0 || sh <= 0) continue;
         glScissor(sx0, sy0, sw, sh);
+        float rx = cmd.x;
+        float ry = cmd.y;
+        float rw = cmd.w;
+        float rh = cmd.h;
+        if (subpixel_on &&
+            cmd.clip_x == subpixel_scroll_.clip_x && cmd.clip_y == subpixel_scroll_.clip_y &&
+            cmd.clip_w == subpixel_scroll_.clip_w && cmd.clip_h == subpixel_scroll_.clip_h) {
+            rx -= subpixel_scroll_.offset_x;
+            ry -= subpixel_scroll_.offset_y;
+            if (cmd.kind == OverlayCommand::Kind::Line) {
+                rw -= subpixel_scroll_.offset_x;
+                rh -= subpixel_scroll_.offset_y;
+            }
+        }
         api.glProgramUniform1i(overlay_program_, overlay_kind_location_, static_cast<int>(cmd.kind));
-        api.glProgramUniform4f(overlay_program_, overlay_rect_location_, cmd.x, cmd.y, cmd.w, cmd.h);
+        api.glProgramUniform4f(overlay_program_, overlay_rect_location_, rx, ry, rw, rh);
         api.glProgramUniform4f(overlay_program_, overlay_stroke_location_, cmd.r, cmd.g, cmd.b, cmd.a);
         api.glProgramUniform4f(overlay_program_, overlay_fill_location_, cmd.fill_r, cmd.fill_g, cmd.fill_b, cmd.fill_a);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -1360,6 +1399,8 @@ void Presenter::ReleaseFrame() {
         if (index_texture_) glDeleteTextures(1, &index_texture_);
         if (xbr_framebuffer_) gl_->glDeleteFramebuffers(1, &xbr_framebuffer_);
         if (xbr_texture_) glDeleteTextures(1, &xbr_texture_);
+        if (backdrop_texture_) glDeleteTextures(1, &backdrop_texture_);
+        if (movie_texture_) glDeleteTextures(1, &movie_texture_);
         if (texture_) glDeleteTextures(1, &texture_);
     }
     texture_ = xbr_texture_ = xbr_framebuffer_ = index_texture_ = palette_framebuffer_ = 0;
@@ -1375,6 +1416,7 @@ void Presenter::ReleaseFrame() {
     pending_backdrop_dirty_ = false;
     movie_texture_ = 0;
     movie_width_ = movie_height_ = 0;
+    subpixel_scroll_ = {};
     cached_fog_corners_.clear();
     shadow_pixels_.clear();
     shadow_bpp_ = 0;
@@ -1473,6 +1515,21 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bo
     api.glProgramUniform1i(program_, final_grade_on_location_, grade ? 1 : 0);
     api.glProgramUniform4f(program_, final_grade_location_, o.contrast, o.saturation, o.brightness,
                            o.gamma > 0.0f ? 1.0f / o.gamma : 1.0f);
+    const bool subpixel_on = !backdrop_active_ && active_filter_ != Filter::nearest &&
+                             subpixel_scroll_.clip_w > 0 && subpixel_scroll_.clip_h > 0 &&
+                             (subpixel_scroll_.offset_x != 0.0f || subpixel_scroll_.offset_y != 0.0f);
+    if (subpixel_on) {
+        const GLfloat rx0 = static_cast<GLfloat>(subpixel_scroll_.clip_x) / w;
+        const GLfloat ry0 = static_cast<GLfloat>(subpixel_scroll_.clip_y) / h;
+        const GLfloat rx1 = static_cast<GLfloat>(subpixel_scroll_.clip_x + subpixel_scroll_.clip_w) / w;
+        const GLfloat ry1 = static_cast<GLfloat>(subpixel_scroll_.clip_y + subpixel_scroll_.clip_h) / h;
+        api.glProgramUniform4f(program_, final_subpixel_rect_location_, rx0, ry0, rx1, ry1);
+        api.glProgramUniform2f(program_, final_subpixel_shift_location_,
+                               subpixel_scroll_.offset_x / w, subpixel_scroll_.offset_y / h);
+    } else {
+        api.glProgramUniform4f(program_, final_subpixel_rect_location_, 0.0f, 0.0f, 0.0f, 0.0f);
+        api.glProgramUniform2f(program_, final_subpixel_shift_location_, 0.0f, 0.0f);
+    }
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glViewport(viewport.x, drawable_height - viewport.y - viewport.h, viewport.w, viewport.h);

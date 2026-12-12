@@ -71,6 +71,9 @@ void Video_ClearShellBackdrop();
 bool Video_HasShellBackdrop() noexcept;
 bool Video_PresentMovieFrame(const std::uint8_t* bgra, int width, int height);
 void Video_ReleaseMovieFrame();
+void Video_SetSubpixelScroll(float offset_x, float offset_y,
+                             int clip_x, int clip_y, int clip_w, int clip_h);
+void Video_ClearSubpixelScroll();
 
 // Pure pixel/palette conversion helpers (exposed for deterministic headless unit tests).
 std::uint32_t Video_PackPaletteEntry(std::uint8_t r, std::uint8_t g, std::uint8_t b, int brightness_level) noexcept;

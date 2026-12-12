@@ -10,6 +10,7 @@
 #include "dk_globals.h"
 #include "igizone.h"
 #include "mlstring.h"
+#include "net.h"
 #include "sound.h"
 #include "trail.h"
 #include "unitlist.h"
@@ -57,6 +58,7 @@ void save_user_settings() {
         adv::SetInt("Sound", "VoiceVolume", Sound_GetVoiceVolume());
     }
     if (Sound_RedbookOn()) adv::SetInt("Sound", "MusicVolume", Sound_GetCdVolume());
+    if (!::dk::NET_multiplay()) adv::SetInt("Game", "Speed", ::dk::tactics_settings.speed);
     adv::Save();
     ::dk::tactics_settings.scroll_speed = static_cast<std::uint16_t>(::dk::igi_shared.scroll_speed + 1U);
 }

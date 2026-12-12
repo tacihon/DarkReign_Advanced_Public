@@ -2119,6 +2119,16 @@ void IGI_DispToolTip(int index) {
         else IGI_TipBoxToLeftPlusPrereqs(sub(item_x, 5), anchor_y, add(item_x, 7), buffer, prerequisite);
         break;
     }
+    case 82: {
+        const auto& zone = igi_zones()[82];
+        const int speed = ::dk::tactics_settings.speed;
+        const char* label = speed <= 15 ? "Slow (76ms)"
+                          : speed <= 20 ? "Normal (55ms)"
+                          : speed <= 24 ? "Fast (45ms)"
+                                        : "Very Fast (38ms)";
+        IGI_TipBoxToLeft(zone.left - 5, zone.top + (zone.bottom - zone.top + 1) / 2, zone.left, label);
+        break;
+    }
     case 95: {
         const int amount = ::dk::reservoir_size;
         if (amount <= 0) return;

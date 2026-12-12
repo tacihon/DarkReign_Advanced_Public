@@ -236,8 +236,29 @@ void slider_event(int zone, int event) {
 
 IgiSlider& slider(int zone) { return igi_zones()[zone].slider; }
 
+constexpr std::array<int, 4> kGameSpeedTiers{13, 18, 22, 26};
+
+int game_speed_to_tier(int speed) noexcept {
+    if (speed <= 15) return 0; // Slow (13 TPS / 76 ms)
+    if (speed <= 20) return 1; // Normal (18 TPS / 55 ms)
+    if (speed <= 24) return 2; // Fast (22 TPS / 45 ms)
+    return 3;                  // Very Fast (26 TPS / 38 ms)
+}
+
+int tier_to_game_speed(int tier) noexcept {
+    return kGameSpeedTiers[std::clamp(tier, 0, 3)];
+}
+
 void update_slider(IgiSlider& item) {
-    item.value = item.span ? static_cast<std::uint16_t>(wrapped_product(item.maximum, item.offset) / item.span) : 0;
+    // Mouse_SetBounds clamps mouse_x to [left, right] (span - 1), so scale against span - 1 and round.
+    if (item.span > 1) {
+        const std::uint32_t denom = static_cast<std::uint32_t>(item.span - 1);
+        const std::uint32_t clamped_offset = (std::min<std::uint32_t>)(item.offset, denom);
+        item.value = static_cast<std::uint16_t>(
+            (std::min<std::uint32_t>)(item.maximum, (wrapped_product(item.maximum, clamped_offset) + denom / 2U) / denom));
+    } else {
+        item.value = 0;
+    }
     if (item.callback) item.callback(item.value);
 }
 
@@ -1574,7 +1595,8 @@ void IGI_SetupZonesMenuMfd() {
     volume_slider(0x51, &::dk::IGI_ZHandlerMEMUSI, &::dk::IGI_ChangeMusicVolume, 137, 151, 0x7F,
                   static_cast<std::uint16_t>(Sound_GetCdVolume()), 0);
     IGI_SetZoneEnabled(0x51, Sound_RedbookOn());
-    volume_slider(0x52, &::dk::IGI_ZHandlerMEGAME, &::dk::IGI_ChangeGameSpeed, 157, 171, 0x3C, static_cast<std::uint16_t>(::dk::tactics_settings.speed), 0);
+    volume_slider(0x52, &::dk::IGI_ZHandlerMEGAME, &::dk::IGI_ChangeGameSpeed, 157, 171, 3,
+                  static_cast<std::uint16_t>(game_speed_to_tier(::dk::tactics_settings.speed)), 0);
     IGI_ZISlider(0x53, &::dk::IGI_ZHandlerMESCRL, &::dk::IGI_ChangeScrollSpeed, 1,
                  0x210, 0xB1, 0x67, 0xF, 0x32, ::dk::tactics_settings.scroll_speed, 1, 0x80);
 }
@@ -2036,7 +2058,7 @@ namespace {
 void trigger_interface_event(int event, int team) {
     switch (event) {
     case 0:
-        IGI_SliderSetUserValue(0x52, static_cast<std::uint16_t>(::dk::tactics_settings.speed), 0);
+        IGI_SliderSetUserValue(0x52, static_cast<std::uint16_t>(game_speed_to_tier(::dk::tactics_settings.speed)), 0);
         if (multiplayer()) {
             const int slot = ::dk::NET_SLOT_team2slot(team);
             const auto* name = ::dk::NET_SLOT_get_name(slot);
@@ -5376,12 +5398,28 @@ void IGI_SliderEventAndUpdate(int zone, int event) {
         if (!item.dragging) return;
         if (::dk::igi_input.mouse_buttons & 1) {
             const auto offset = static_cast<std::uint16_t>(::dk::igi_input.mouse_x - igi_zones()[zone].left);
-            if (item.offset == offset) return;
-            item.offset = offset;
-            zone_update(zone);
-            if (item.live_update) update_slider(item);
+            if (item.maximum == 3 && item.span > 1) {
+                const std::uint32_t denom = static_cast<std::uint32_t>(item.span - 1);
+                const std::uint32_t clamped = (std::min<std::uint32_t>)(offset, denom);
+                const auto snapped_value = static_cast<std::uint16_t>(
+                    (std::min<std::uint32_t>)(item.maximum, (wrapped_product(item.maximum, clamped) + denom / 2U) / denom));
+                const auto snapped_offset = static_cast<std::uint16_t>(wrapped_product(item.span, snapped_value) / item.maximum);
+                if (item.offset == snapped_offset) return;
+                item.offset = snapped_offset;
+                zone_update(zone);
+                if (item.live_update) update_slider(item);
+            } else {
+                if (item.offset == offset) return;
+                item.offset = offset;
+                zone_update(zone);
+                if (item.live_update) update_slider(item);
+            }
         } else {
             update_slider(item);
+            if (item.maximum == 3) {
+                item.offset = static_cast<std::uint16_t>(wrapped_product(item.span, item.value) / item.maximum);
+                zone_update(zone);
+            }
             IGI_SetFullScreenMouseBounds();
             item.dragging = 0;
             pending_operation() = 0;
@@ -5438,8 +5476,10 @@ void IGI_ChangeMusicVolume(std::uint16_t volume) {
     if (Sound_RedbookOn()) adv::SetInt("Sound", "MusicVolume", Sound_GetCdVolume());
 }
 
-void IGI_ChangeGameSpeed(std::uint16_t speed) {
-    Orders_QueueGameSpeed(speed & 0xFFFF);
+void IGI_ChangeGameSpeed(std::uint16_t tier) {
+    const int speed = tier_to_game_speed(static_cast<int>(tier));
+    Orders_QueueGameSpeed(speed);
+    if (!multiplayer()) adv::SetInt("Game", "Speed", speed);
 }
 
 void IGI_ChangeScrollSpeed(std::uint16_t speed) {

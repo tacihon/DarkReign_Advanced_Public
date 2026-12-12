@@ -389,7 +389,8 @@ unsigned peer_interval() {
 }
 
 void set_speed(int value) {
-    speed() = std::clamp(value, 1, 60);
+    // Cap both singleplayer and multiplayer max speed at 26 TPS (38 ms/tick).
+    speed() = std::clamp(value, 1, 26);
     network_interval() = peer_interval();
     timing_epoch() = native_millis();
 }
@@ -747,6 +748,7 @@ void Tactics_InitBaseSystem() {
     if (const int volume = adv::GetInt("Sound", "EffectsVolume", -1, 0, 127); volume >= 0) Sound_SetDigitalVolume(volume);
     if (const int volume = adv::GetInt("Sound", "VoiceVolume", -1, 0, 127); volume >= 0) Sound_SetVoiceVolume(volume);
     if (const int volume = adv::GetInt("Sound", "MusicVolume", -1, 0, 127); volume >= 0) Sound_SetCdVolume(volume);
+    if (const int gs = adv::GetInt("Game", "Speed", -1, 1, 26); gs >= 1) Tactics_SetGameSpeed(gs);
     Sound_SetPackClass(&tactics_pack_classes[0], &tactics_pack_classes[1]);
     Sound_SetMaxCache(std::bit_cast<int>(static_cast<unsigned>(sound_cache_kb()) << 10));
     trace(4, 0x39C, original_data::str_005C5DE8, original_data::str_005C5E0C, sound_cache_kb());

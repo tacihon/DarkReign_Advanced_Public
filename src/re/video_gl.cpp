@@ -412,26 +412,30 @@ const char* DesktopPaletteShaderSource() noexcept {
 
 // Quarter-resolution emissive bright-pass extraction using gl_FragCoord so
 // row 0 stays aligned with source texture row 0 across offscreen passes.
+// Threshold each sample before averaging so thin 1-2 px lasers and sparks
+// keep their emissive energy instead of being averaged out by dark terrain.
 const char* DesktopBloomExtractShaderSource() noexcept {
     return "#version 450 core\n"
            "layout(binding = 0) uniform sampler2D u_frame;\n"
            "uniform vec2 u_out_size;\n"
            "layout(location = 0) out vec4 o_color;\n"
+           "vec3 bright(vec2 uv) {\n"
+           "    vec3 c = texture(u_frame, uv).rgb;\n"
+           "    float peak = max(c.r, max(c.g, c.b));\n"
+           "    float sat = peak - min(c.r, min(c.g, c.b));\n"
+           "    float energy = peak + sat * 0.12;\n"
+           "    const float threshold = 0.58;\n"
+           "    const float knee = 0.18;\n"
+           "    float soft = clamp((energy - (threshold - knee)) / (2.0 * knee), 0.0, 1.0);\n"
+           "    float contrib = max(energy - threshold, 0.0) + soft * soft * knee;\n"
+           "    return c * (contrib / max(energy, 1e-5)) * 2.2;\n"
+           "}\n"
            "void main() {\n"
            "    vec2 uv = gl_FragCoord.xy / u_out_size;\n"
            "    vec2 d = 0.25 / u_out_size;\n"
-           "    vec3 c = 0.25 * (texture(u_frame, uv + vec2(-d.x, -d.y)).rgb +\n"
-           "                     texture(u_frame, uv + vec2( d.x, -d.y)).rgb +\n"
-           "                     texture(u_frame, uv + vec2(-d.x,  d.y)).rgb +\n"
-           "                     texture(u_frame, uv + vec2( d.x,  d.y)).rgb);\n"
-           "    float peak = max(c.r, max(c.g, c.b));\n"
-           "    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
-           "    float energy = mix(luma, peak, 0.65);\n"
-           "    const float threshold = 0.72;\n"
-           "    const float knee = 0.14;\n"
-           "    float soft = clamp((energy - (threshold - knee)) / (2.0 * knee), 0.0, 1.0);\n"
-           "    float contrib = max(energy - threshold, 0.0) + soft * soft * knee;\n"
-           "    o_color = vec4(c * (contrib / max(energy, 1e-5)), 1.0);\n"
+           "    vec3 c = 0.25 * (bright(uv + vec2(-d.x, -d.y)) + bright(uv + vec2( d.x, -d.y)) +\n"
+           "                     bright(uv + vec2(-d.x,  d.y)) + bright(uv + vec2( d.x,  d.y)));\n"
+           "    o_color = vec4(c, 1.0);\n"
            "}\n";
 }
 

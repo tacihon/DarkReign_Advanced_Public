@@ -692,7 +692,7 @@ video_gl::PresentOptions present_options() {
     options.brightness = static_cast<float>(adv::GetInt("Display", "Brightness", 100, 50, 200)) / 100.0f;
     options.gamma = static_cast<float>(adv::GetInt("Display", "Gamma", 100, 50, 200)) / 100.0f;
     options.sharpen = static_cast<float>(adv::GetInt("Display", "Sharpen", 35, 0, 100)) / 100.0f;
-    options.bloom = static_cast<float>(adv::GetInt("Display", "Bloom", 25, 0, 100)) / 100.0f;
+    options.bloom = static_cast<float>(adv::GetInt("Display", "Bloom", 45, 0, 100)) / 100.0f;
     return options;
 }
 #endif

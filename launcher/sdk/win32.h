@@ -12,9 +12,17 @@ typedef void *HWND, *HINSTANCE, *HMENU, *HICON, *HCURSOR, *HBRUSH, *HFONT, *HDC,
 typedef UINT WPARAM;
 typedef LONG LPARAM, LRESULT;
 typedef LRESULT(__stdcall *WNDPROC)(HWND, UINT, WPARAM, LPARAM);
+#ifdef _MSC_VER
+typedef char *va_list;
+#define va_start(v, l) ((v) = (char *)&(l) + ((sizeof(l) + sizeof(int) - 1) & ~(sizeof(int) - 1)))
+#define va_end(v) ((v) = (va_list)0)
+#define NORETURN __declspec(noreturn)
+#else
 typedef __builtin_va_list va_list;
 #define va_start(v, l) __builtin_va_start(v, l)
 #define va_end(v) __builtin_va_end(v)
+#define NORETURN __attribute__((noreturn))
+#endif
 #define WINAPI __stdcall
 #define IMP __declspec(dllimport)
 #define NULL ((void *)0)
@@ -66,7 +74,7 @@ IMP BOOL WINAPI CreateProcessW(const WCHAR *, WCHAR *, void *, void *, BOOL, DWO
                                STARTUPINFOW *, PROCESS_INFORMATION *);
 IMP DWORD WINAPI WaitForSingleObject(HANDLE, DWORD);
 IMP BOOL WINAPI GetExitCodeProcess(HANDLE, DWORD *);
-IMP __attribute__((noreturn)) void WINAPI ExitProcess(UINT);
+IMP NORETURN void WINAPI ExitProcess(UINT);
 IMP void WINAPI GetLocalTime(SYSTEMTIME *);
 IMP UINT WINAPI GetPrivateProfileIntW(const WCHAR *, const WCHAR *, int, const WCHAR *);
 IMP BOOL WINAPI WritePrivateProfileStringW(const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *);

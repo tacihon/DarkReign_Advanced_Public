@@ -321,6 +321,19 @@ const char* DesktopXbrShaderSource() noexcept {
            "}\n";
 }
 
+// GPU 8-bit indexed palette resolve pass: converts R8UI index texels into
+// the RGBA8 frame texture using the 256x1 BGRA palette lookup table.
+const char* DesktopPaletteShaderSource() noexcept {
+    return "#version 450 core\n"
+           "layout(binding = 0) uniform usampler2D u_indices;\n"
+           "layout(binding = 1) uniform sampler2D u_palette;\n"
+           "layout(location = 0) out vec4 o_color;\n"
+           "void main() {\n"
+           "    uint idx = texelFetch(u_indices, ivec2(gl_FragCoord.xy), 0).r;\n"
+           "    o_color = vec4(texelFetch(u_palette, ivec2(int(idx), 0), 0).rgb, 1.0);\n"
+           "}\n";
+}
+
 bool Presenter::RequestAttributes(std::string& error) {
     constexpr struct {
         SDL_GLAttr attribute;
@@ -434,6 +447,12 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     if (xbr_program_) {
         xbr_size_location_ = api.glGetUniformLocation(xbr_program_, "u_size");
     }
+    palette_program_ = LinkDesktopProgram(api, DesktopPaletteShaderSource(), error);
+    if (!palette_program_) return fail();
+    api.glCreateTextures(GL_TEXTURE_2D, 1, &palette_texture_);
+    SetSampling(api, palette_texture_, GL_NEAREST);
+    api.glTextureStorage2D(palette_texture_, 1, GL_RGBA8, 256, 1);
+    palette_uploaded_ = false;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &default_framebuffer_);
 
     // One full-screen strip: x, y, u, v. Texture row 0 is the top of the frame.
@@ -494,6 +513,8 @@ void Presenter::Close() {
             auto& api = *gl_;
             if (vertex_buffer_ && api.glDeleteBuffers) api.glDeleteBuffers(1, &vertex_buffer_);
             if (vertex_array_ && api.glDeleteVertexArrays) api.glDeleteVertexArrays(1, &vertex_array_);
+            if (palette_texture_) glDeleteTextures(1, &palette_texture_);
+            if (palette_program_ && api.glDeleteProgram) api.glDeleteProgram(palette_program_);
             if (program_ && api.glDeleteProgram) api.glDeleteProgram(program_);
             if (xbr_program_ && api.glDeleteProgram) api.glDeleteProgram(xbr_program_);
         }
@@ -503,6 +524,8 @@ void Presenter::Close() {
     gl_ = nullptr;
     texture_ = program_ = vertex_array_ = vertex_buffer_ = 0;
     xbr_program_ = xbr_texture_ = xbr_framebuffer_ = 0;
+    palette_program_ = palette_texture_ = index_texture_ = palette_framebuffer_ = 0;
+    palette_uploaded_ = false;
     width_ = height_ = 0;
     context_ = nullptr;
     window_ = nullptr;
@@ -571,25 +594,21 @@ bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& e
 
 void Presenter::ReleaseFrame() {
     if (gl_ && SDL_GL_GetCurrentContext() == context_) {
+        if (palette_framebuffer_) gl_->glDeleteFramebuffers(1, &palette_framebuffer_);
+        if (index_texture_) glDeleteTextures(1, &index_texture_);
         if (xbr_framebuffer_) gl_->glDeleteFramebuffers(1, &xbr_framebuffer_);
         if (xbr_texture_) glDeleteTextures(1, &xbr_texture_);
         if (texture_) glDeleteTextures(1, &texture_);
     }
-    texture_ = xbr_texture_ = xbr_framebuffer_ = 0;
+    texture_ = xbr_texture_ = xbr_framebuffer_ = index_texture_ = palette_framebuffer_ = 0;
     width_ = height_ = 0;
 }
 
-bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_height, std::string* error) {
-    if (!gl_ || !texture_ || !argb || viewport.w <= 0 || viewport.h <= 0 ||
-        SDL_GL_GetCurrentContext() != context_) {
-        if (error) *error = "frame draw: no usable texture, drawable or current OpenGL context";
-        return false;
-    }
+bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, std::string* error) {
     auto& api = *gl_;
     const auto w = static_cast<GLfloat>(width_);
     const auto h = static_cast<GLfloat>(height_);
     api.glBindVertexArray(vertex_array_);
-    api.glTextureSubImage2D(texture_, 0, 0, 0, width_, height_, GL_BGRA, GL_UNSIGNED_BYTE, argb);
     api.glBindTextureUnit(0, texture_);
 
     int mode = 0;
@@ -625,6 +644,69 @@ bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_
     if (code == GL_NO_ERROR) return true;
     if (error) *error = "frame upload/draw: " + GlError(code);
     return false;
+}
+
+bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_height, std::string* error) {
+    if (!gl_ || !texture_ || !argb || viewport.w <= 0 || viewport.h <= 0 ||
+        SDL_GL_GetCurrentContext() != context_) {
+        if (error) *error = "frame draw: no usable texture, drawable or current OpenGL context";
+        return false;
+    }
+    gl_->glTextureSubImage2D(texture_, 0, 0, 0, width_, height_, GL_BGRA, GL_UNSIGNED_BYTE, argb);
+    return PresentCurrentTexture(viewport, drawable_height, error);
+}
+
+bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* palette_argb,
+                            Viewport viewport, int drawable_height, std::string* error) {
+    if (!gl_ || !texture_ || !palette_program_ || !palette_texture_ || !indices || !palette_argb ||
+        viewport.w <= 0 || viewport.h <= 0 || SDL_GL_GetCurrentContext() != context_) {
+        if (error) *error = "indexed frame draw: no usable texture, palette or current OpenGL context";
+        return false;
+    }
+    auto& api = *gl_;
+    if (!index_texture_ || !palette_framebuffer_) {
+        api.glCreateTextures(GL_TEXTURE_2D, 1, &index_texture_);
+        SetSampling(api, index_texture_, GL_NEAREST);
+        api.glTextureStorage2D(index_texture_, 1, GL_R8UI, width_, height_);
+        api.glCreateFramebuffers(1, &palette_framebuffer_);
+        api.glNamedFramebufferTexture(palette_framebuffer_, GL_COLOR_ATTACHMENT0, texture_, 0);
+        const bool complete =
+            api.glCheckNamedFramebufferStatus(palette_framebuffer_, GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        const auto code = glGetError();
+        if (!index_texture_ || !complete || code != GL_NO_ERROR) {
+            if (palette_framebuffer_) api.glDeleteFramebuffers(1, &palette_framebuffer_);
+            if (index_texture_) glDeleteTextures(1, &index_texture_);
+            palette_framebuffer_ = index_texture_ = 0;
+            while (glGetError() != GL_NO_ERROR) {}
+            if (error) {
+                *error = "GPU palette resolve setup failed";
+                if (code != GL_NO_ERROR) *error += ": " + GlError(code);
+            }
+            return false;
+        }
+    }
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    api.glTextureSubImage2D(index_texture_, 0, 0, 0, width_, height_, GL_RED_INTEGER, GL_UNSIGNED_BYTE, indices);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+    if (!palette_uploaded_ || std::memcmp(cached_palette_.data(), palette_argb, sizeof(cached_palette_)) != 0) {
+        api.glTextureSubImage2D(palette_texture_, 0, 0, 0, 256, 1, GL_BGRA, GL_UNSIGNED_BYTE, palette_argb);
+        std::memcpy(cached_palette_.data(), palette_argb, sizeof(cached_palette_));
+        palette_uploaded_ = true;
+    }
+
+    api.glBindVertexArray(vertex_array_);
+    api.glUseProgram(palette_program_);
+    api.glBindTextureUnit(0, index_texture_);
+    api.glBindTextureUnit(1, palette_texture_);
+    api.glBindFramebuffer(GL_FRAMEBUFFER, palette_framebuffer_);
+    glViewport(0, 0, width_, height_);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+    api.glBindTextureUnit(1, 0);
+
+    return PresentCurrentTexture(viewport, drawable_height, error);
 }
 
 bool Presenter::Swap(std::string* error) {

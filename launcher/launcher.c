@@ -30,13 +30,9 @@ void *memcpy(void *d, const void *s, unsigned n) { volatile unsigned char *p = d
 #define ID_RATIO 103
 #define ID_SIZE 104
 #define ID_FILTER 105
-#define ID_MOUSE 106
-#define ID_FOG 107
-#define ID_TABS 108
-#define ID_SKIP 109
+#define ID_SKIP 108
 #define ID_LANG 110
-#define ID_GAMESIZE 111
-#define CHECK_FIRST ID_FOG
+#define CHECK_FIRST ID_SKIP
 #define CHECK_LAST ID_SKIP
 
 typedef struct {
@@ -45,11 +41,8 @@ typedef struct {
     int ratio;       /* index into kRatios */
     int width, height;
     int filter;      /* game [Display] Filter: 0 nearest, 1 linear, 2 Catmull-Rom, 3 Lanczos, 4 xBR */
-    int mouse;       /* 0 = StarCraft style, 1 = original  ([Controls] Scheme = 1 - mouse) */
-    int fog, tabs, skip;
-    int gameSize;    /* index into kGameHeights */
+    int skip;
 } Settings;
-static const int kGameHeights[4] = {720, 900, 1080, 4320};
 
 static WCHAR g_dir[MAX_PATH];
 static WCHAR g_ini[MAX_PATH], g_log[MAX_PATH], g_gameExe[MAX_PATH];
@@ -640,17 +633,9 @@ static void LoadSettings(Settings *s) {
         w = k169[vis[n - 1]].w; h = k169[vis[n - 1]].h;
     }
     s->width = Clamp(w, 640, 7680); s->height = Clamp(h, 480, 4320);
-    s->ratio = Clamp(IniInt(L"Launcher", L"Ratio", FindRatio(s->width, s->height)), 0, RATIO_COUNT - 1);
+    s->ratio = Clamp(IniInt(L"Launcher", L"Ratio", 3), 0, RATIO_COUNT - 1);
     s->filter = Clamp(IniInt(L"Display", L"Filter", 4), 0, 4);
-    s->mouse = IniInt(L"Controls", L"Scheme", 1) ? 0 : 1;
-    s->fog = IniInt(L"Display", L"SmoothFog", 1) != 0;
-    s->tabs = IniInt(L"Display", L"AdvancedTabs", 1) != 0;
     s->skip = IniInt(L"Launcher", L"SkipDialog", 0) != 0;
-    {
-        int h = IniInt(L"Display", L"GameHeight", 720), i;
-        s->gameSize = 0;
-        for (i = 0; i < 4; i++) if (kGameHeights[i] == h) s->gameSize = i;
-    }
     int lang = IniInt(L"Launcher", L"Language", -1);
     g_lang = (lang >= 0 && lang < L_COUNT) ? lang : DefaultLanguage();
 }
@@ -668,10 +653,8 @@ static void SaveSettings(const Settings *s) {
         IniSetInt(L"Window", L"Maximized", 0);
     }
     IniSetInt(L"Display", L"Filter", s->filter);
-    IniSetInt(L"Display", L"SmoothFog", s->fog);
-    IniSetInt(L"Display", L"AdvancedTabs", s->tabs);
-    IniSetInt(L"Display", L"GameHeight", kGameHeights[s->gameSize]);
-    IniSetInt(L"Controls", L"Scheme", s->mouse ? 0 : 1);
+    IniSetInt(L"Display", L"SmoothFog", 1);
+    IniSetInt(L"Display", L"GameHeight", 720);
 }
 
 /* ---------------------------------------------------------------- in-game language (from the 0.x launcher) */
@@ -1082,11 +1065,7 @@ static void ReadDialog(Settings *s) {
     s->ratio = Clamp(Sel(ID_RATIO), 0, RATIO_COUNT - 1);
     CurrentSize(&s->width, &s->height);
     s->filter = 4 - Clamp(Sel(ID_FILTER), 0, 4);   /* the list shows xBR first */
-    s->mouse = Clamp(Sel(ID_MOUSE), 0, 1);
-    s->fog = g_check[ID_FOG - CHECK_FIRST];
-    s->tabs = g_check[ID_TABS - CHECK_FIRST];
     s->skip = g_check[ID_SKIP - CHECK_FIRST];
-    s->gameSize = Clamp(Sel(ID_GAMESIZE), 0, 3);
 }
 
 static BYTE *LoadPcx(const WCHAR *path, int *w, int *h, BYTE *pal) {
@@ -1196,18 +1175,16 @@ static void Paint(void) {
     Text(buf, Tr(S_MODE), LR(24, 106, 122, 26), C_SUB, g_font, 0x8024);
     Text(buf, Tr(S_RATIO), LR(24, 142, 122, 26), win ? C_SUB : C_DIS, g_font, 0x8024);
     Text(buf, Tr(S_SIZE), LR(24, 178, 122, 26), win ? C_SUB : C_DIS, g_font, 0x8024);
-    Text(buf, Tr(S_GAMESIZE), LR(24, 214, 122, 26), C_SUB, g_font, 0x8024);
-    Text(buf, Tr(S_FILTER), LR(24, 250, 122, 26), C_SUB, g_font, 0x8024);
-    Text(buf, Tr(S_MOUSE), LR(24, 286, 122, 26), C_SUB, g_font, 0x8024);
-    Text(buf, Tr(S_SHIFT), LR(174, 396, 282, 26), C_SUB, g_smallFont, 0x10);
+    Text(buf, Tr(S_FILTER), LR(24, 214, 122, 26), C_SUB, g_font, 0x8024);
+    Text(buf, Tr(S_SHIFT), LR(174, 276, 282, 26), C_SUB, g_smallFont, 0x10);
     HPEN sep = CreatePen(0, 1, RGB(44, 47, 52));
     HGDIOBJ osp = SelectObject(buf, sep);
-    MoveToEx(buf, S(24), S(424), NULL); LineTo(buf, S(456), S(424));
+    MoveToEx(buf, S(24), S(304), NULL); LineTo(buf, S(456), S(304));
     SelectObject(buf, osp); DeleteObject(sep);
     {   /* globe icon left of the launcher language box */
         HPEN gp = CreatePen(0, 1, C_SUB);
         HGDIOBJ og = SelectObject(buf, gp), obr = SelectObject(buf, GetStockObject(5));
-        int cx = S(31), cy = S(447), r = S(7);
+        int cx = S(31), cy = S(327), r = S(7);
         Ellipse(buf, cx - r, cy - r, cx + r + 1, cy + r + 1);
         Ellipse(buf, cx - S(3), cy - r, cx + S(3) + 1, cy + r + 1);
         MoveToEx(buf, cx - r, cy, NULL); LineTo(buf, cx + r, cy);
@@ -1353,7 +1330,7 @@ static void MakeFonts(void) {
 
 /* (re)fills every control from g_s in the current launcher language */
 static void ApplyLanguage(void) {
-    static const int ids[] = {ID_GAMELANG, ID_MODE, ID_RATIO, ID_SIZE, ID_GAMESIZE, ID_FILTER, ID_MOUSE, ID_FOG, ID_TABS, ID_SKIP, ID_LANG, 1, 2};
+    static const int ids[] = {ID_GAMELANG, ID_MODE, ID_RATIO, ID_SIZE, ID_FILTER, ID_SKIP, ID_LANG, 1, 2};
     MakeFonts();
     for (int i = 0; i < N(ids); i++) SendMessageW(Item(ids[i]), 0x30, (WPARAM)g_font, 0);
     SetWindowTextW(g_wnd, Tr(S_TITLE));
@@ -1371,18 +1348,7 @@ static void ApplyLanguage(void) {
     AddItem(ID_FILTER, Tr(S_F_XBR)); AddItem(ID_FILTER, Tr(S_F_LANCZOS)); AddItem(ID_FILTER, Tr(S_F_CATMULL));
     AddItem(ID_FILTER, Tr(S_F_LINEAR)); AddItem(ID_FILTER, Tr(S_F_NEAREST));
     SetSel(ID_FILTER, 4 - g_s.filter);
-    Clear(ID_MOUSE);
-    AddItem(ID_MOUSE, Tr(S_M_SC)); AddItem(ID_MOUSE, Tr(S_M_ORIG));
-    SetSel(ID_MOUSE, g_s.mouse);
-    Clear(ID_GAMESIZE);
-    AddItem(ID_GAMESIZE, Tr(S_GS_720)); AddItem(ID_GAMESIZE, Tr(S_GS_900));
-    AddItem(ID_GAMESIZE, Tr(S_GS_1080)); AddItem(ID_GAMESIZE, Tr(S_GS_NATIVE));
-    SetSel(ID_GAMESIZE, g_s.gameSize);
-    SetWindowTextW(Item(ID_FOG), Tr(S_FOG));
-    SetWindowTextW(Item(ID_TABS), Tr(S_TABS));
     SetWindowTextW(Item(ID_SKIP), Tr(S_SKIP));
-    g_check[ID_FOG - CHECK_FIRST] = g_s.fog;
-    g_check[ID_TABS - CHECK_FIRST] = g_s.tabs;
     g_check[ID_SKIP - CHECK_FIRST] = g_s.skip;
     SetWindowTextW(Item(2), Tr(S_CANCEL));
     SetWindowTextW(Item(1), Tr(S_PLAY));
@@ -1404,7 +1370,7 @@ static int RunDialog(void) {
         registered = 1;
     }
     DWORD style = 0x00C00000 | 0x00080000 | 0x00020000 | 0x02000000;
-    RECT r = {0, 0, S(480), S(474)};
+    RECT r = {0, 0, S(480), S(354)};
     AdjustWindowRectEx(&r, style, FALSE, 0);
     RECT work;
     SystemParametersInfoW(0x30, 0, &work, 0);
@@ -1418,21 +1384,17 @@ static int RunDialog(void) {
     Combo(106, ID_MODE);
     Combo(142, ID_RATIO);
     Combo(178, ID_SIZE);
-    Combo(214, ID_GAMESIZE);
-    Combo(250, ID_FILTER);
-    Combo(286, ID_MOUSE);
-    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(150, 322, 306, 22), ID_FOG);
-    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(150, 346, 306, 22), ID_TABS);
-    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(150, 370, 306, 22), ID_SKIP);
+    Combo(214, ID_FILTER);
+    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(150, 250, 306, 22), ID_SKIP);
     {
-        HWND lc = Ctl(L"COMBOBOX", L"", 3 | 0x10 | 0x200 | 0x10000 | 0x200000, LR(44, 433, 150, 330), ID_LANG);
+        HWND lc = Ctl(L"COMBOBOX", L"", 3 | 0x10 | 0x200 | 0x10000 | 0x200000, LR(44, 313, 150, 330), ID_LANG);
         if (g_allowDark) g_allowDark(lc, TRUE);
         SetWindowTheme(lc, L"DarkMode_CFD", NULL);
         for (int i = 0; i < L_COUNT; i++) AddItem(ID_LANG, kLangName[i]);
         SetSel(ID_LANG, g_lang);
     }
-    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(236, 432, 100, 30), 2);
-    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(344, 432, 112, 30), 1);
+    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(236, 312, 100, 30), 2);
+    Ctl(L"BUTTON", L"", 0xB | 0x10000, LR(344, 312, 112, 30), 1);
     ApplyLanguage();
     ShowWindow(g_wnd, 5);
     SetForegroundWindow(g_wnd);

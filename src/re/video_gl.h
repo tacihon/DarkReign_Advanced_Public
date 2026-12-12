@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #ifdef DARKREIGN_PORTMASTER
@@ -50,6 +51,7 @@ struct DesktopFunctions;
 const char* DesktopVertexShaderSource() noexcept;
 const char* DesktopFragmentShaderSource() noexcept;
 const char* DesktopXbrShaderSource() noexcept;
+const char* DesktopPaletteShaderSource() noexcept;
 #endif
 
 // The window owner calls all presenter operations on its own thread.
@@ -67,6 +69,10 @@ public:
     bool AllocateFrame(int width, int height, bool linear, std::string& error);
     void ReleaseFrame();
     bool Draw(const std::uint32_t* argb, Viewport viewport, int drawable_height, std::string* error = nullptr);
+#ifndef DARKREIGN_PORTMASTER
+    bool DrawIndexed(const std::uint8_t* indices, const std::uint32_t* palette_argb,
+                     Viewport viewport, int drawable_height, std::string* error = nullptr);
+#endif
     bool Swap(std::string* error = nullptr);
     int SwapInterval() const noexcept { return swap_interval_; }
     bool HasFrame() const noexcept { return texture_ != 0; }
@@ -90,6 +96,12 @@ private:
     unsigned xbr_program_ = 0;
     unsigned xbr_texture_ = 0;
     unsigned xbr_framebuffer_ = 0;
+    unsigned palette_program_ = 0;
+    unsigned palette_texture_ = 0;
+    unsigned index_texture_ = 0;
+    unsigned palette_framebuffer_ = 0;
+    std::array<std::uint32_t, 256> cached_palette_{};
+    bool palette_uploaded_ = false;
     int default_framebuffer_ = 0;
     int final_size_location_ = -1;
     int final_mode_location_ = -1;
@@ -97,6 +109,7 @@ private:
     int final_grade_on_location_ = -1;
     int xbr_size_location_ = -1;
     Filter active_filter_ = Filter::nearest;
+    bool PresentCurrentTexture(Viewport viewport, int drawable_height, std::string* error);
 #endif
     PresentOptions options_{};
     bool has_options_ = false;

@@ -119,22 +119,19 @@ void IGI_InitGlobalInfo() {
         ++position;
     }
 
-    // Advanced: [Display] AdvancedTabs=1 (default) opens the order and path tabs
-    // in their advanced view; the tab bar can still switch back.
-    const bool advanced_tabs = adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1;
+    // Advanced: always open the order and path tabs in their advanced view.
     adv::AttackMove_Reset();
     IGI_AdvClearBuildingGroups();
-    ::dk::igi_build_panel.advanced_orders = advanced_tabs ? 1 : ::dk::tactics_settings.advanced_panel;
+    ::dk::igi_build_panel.advanced_orders = 1;
     igi_trail_panel.current_waypoint = nullptr;
     ::dk::igi_trail_panel.communications_mode = 5;
     ::dk::igi_trail_panel.waypoint_mode = 2;
     ::dk::igi_trail_panel.name_sequence = 1;
     igi_trail_panel.selected_row = -1;
     Trail_InitTrail(&igi_trail());
-    const auto settings_byte = ::dk::tactics_settings.advanced_panel;
     igi_trail_panel.selected_trail = nullptr;
     ::dk::igi_trail_panel.waypoint_modes[1] = 0;
-    ::dk::igi_trail_panel.advanced = advanced_tabs ? 1 : settings_byte;
+    ::dk::igi_trail_panel.advanced = 1;
     ::dk::igi_trail_panel.editing = 0;
     ::dk::igi_dialogs.quit_marked = 0;
     ::dk::igi_dialogs.notice_first[0] = 0;

@@ -547,12 +547,26 @@ BOOL WINAPI get_uncaptured_cursor_position(POINT* point) {
     return TRUE;
 }
 
+bool uses_gpu_palette_locked() noexcept {
+#ifndef DARKREIGN_PORTMASTER
+    return g_sdl.offscreen_depth == 8 && g_sdl.frame_pitch == g_sdl.frame_width;
+#else
+    return false;
+#endif
+}
+
 // Print Screen: the frame as the game drew it (before scaling), as a 24-bit BMP
 // in Screenshots\DarkReign_YYYYMMDD_HHMMSS.bmp. F11 and F12 are the game's
 // brightness keys, so they stay free.
 bool save_screenshot_locked() {
     const int w = g_sdl.frame_width, h = g_sdl.frame_height;
-    if (w <= 0 || h <= 0 || g_sdl.rgba_buffer.size() < static_cast<std::size_t>(w) * h) return false;
+    const bool gpu_palette = uses_gpu_palette_locked();
+    if (w <= 0 || h <= 0) return false;
+    if (gpu_palette) {
+        if (g_sdl.primary_buffer.size() < static_cast<std::size_t>(w) * h) return false;
+    } else if (g_sdl.rgba_buffer.size() < static_cast<std::size_t>(w) * h) {
+        return false;
+    }
     std::error_code ec;
     const auto folder = std::filesystem::current_path(ec) / "Screenshots";
     std::filesystem::create_directories(folder, ec);
@@ -589,12 +603,22 @@ bool save_screenshot_locked() {
     put32(34, image);
     for (int y = 0; y < h; ++y) {
         // BMP rows run bottom-up.
-        const auto* src = g_sdl.rgba_buffer.data() + static_cast<std::size_t>(h - 1 - y) * w;
         auto* dst = file.data() + 54 + static_cast<std::size_t>(y) * row;
-        for (int x = 0; x < w; ++x) {
-            dst[x * 3] = static_cast<std::uint8_t>(src[x] & 0xFF);
-            dst[x * 3 + 1] = static_cast<std::uint8_t>((src[x] >> 8) & 0xFF);
-            dst[x * 3 + 2] = static_cast<std::uint8_t>((src[x] >> 16) & 0xFF);
+        if (gpu_palette) {
+            const auto* src = g_sdl.primary_buffer.data() + static_cast<std::size_t>(h - 1 - y) * g_sdl.frame_pitch;
+            for (int x = 0; x < w; ++x) {
+                const std::uint32_t argb = g_sdl.palette_argb[src[x]];
+                dst[x * 3] = static_cast<std::uint8_t>(argb & 0xFF);
+                dst[x * 3 + 1] = static_cast<std::uint8_t>((argb >> 8) & 0xFF);
+                dst[x * 3 + 2] = static_cast<std::uint8_t>((argb >> 16) & 0xFF);
+            }
+        } else {
+            const auto* src = g_sdl.rgba_buffer.data() + static_cast<std::size_t>(h - 1 - y) * w;
+            for (int x = 0; x < w; ++x) {
+                dst[x * 3] = static_cast<std::uint8_t>(src[x] & 0xFF);
+                dst[x * 3 + 1] = static_cast<std::uint8_t>((src[x] >> 8) & 0xFF);
+                dst[x * 3 + 2] = static_cast<std::uint8_t>((src[x] >> 16) & 0xFF);
+            }
         }
     }
     std::ofstream out(path, std::ios::binary);
@@ -672,7 +696,9 @@ video_gl::PresentOptions present_options() {
 #endif
 
 bool present_locked(bool pace_flip, std::string* error = nullptr) {
-    if (!g_sdl.presenter.HasFrame() || g_sdl.rgba_buffer.empty()) return false;
+    const bool gpu_palette = uses_gpu_palette_locked();
+    if (!g_sdl.presenter.HasFrame() || (gpu_palette ? g_sdl.primary_buffer.empty() : g_sdl.rgba_buffer.empty()))
+        return false;
     if (!g_sdl.startup_present_error.empty()) return false;
     g_sdl.present_dirty = true;
     // Cursor workers only publish CPU pixels. A minimized window keeps the
@@ -686,8 +712,15 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     }
     auto* detail = error;
     if (!detail && !g_sdl.first_frame_presented) detail = &g_sdl.startup_present_error;
-    if (!g_sdl.presenter.Draw(g_sdl.rgba_buffer.data(), g_sdl.viewport, g_sdl.drawable_height, detail) ||
-        !g_sdl.presenter.Swap(detail)) {
+#ifndef DARKREIGN_PORTMASTER
+    const bool drawn = gpu_palette
+        ? g_sdl.presenter.DrawIndexed(g_sdl.primary_buffer.data(), g_sdl.palette_argb.data(),
+                                      g_sdl.viewport, g_sdl.drawable_height, detail)
+        : g_sdl.presenter.Draw(g_sdl.rgba_buffer.data(), g_sdl.viewport, g_sdl.drawable_height, detail);
+#else
+    const bool drawn = g_sdl.presenter.Draw(g_sdl.rgba_buffer.data(), g_sdl.viewport, g_sdl.drawable_height, detail);
+#endif
+    if (!drawn || !g_sdl.presenter.Swap(detail)) {
         if (detail == &g_sdl.startup_present_error) g_sdl.startup_present_failed = true;
         return false;
     }
@@ -849,7 +882,7 @@ void rebuild_palette_lut_locked(int first, int count) {
 void present_palette_locked() {
     // A palette change also recolors the frame that is already on screen.
     if (initialized() && g_sdl.offscreen_depth == 8 && !g_sdl.primary_buffer.empty()) {
-        convert_primary_to_rgba_locked();
+        if (!uses_gpu_palette_locked()) convert_primary_to_rgba_locked();
         present_locked(false);
     }
 }
@@ -1184,7 +1217,7 @@ int flip_pages_locked() {
         return E_FAIL;
     }
     std::memcpy(g_sdl.primary_buffer.data(), g_sdl.back_buffer.data(), g_sdl.back_buffer.size());
-    convert_primary_to_rgba_locked();
+    if (!uses_gpu_palette_locked()) convert_primary_to_rgba_locked();
     present_locked(true);
     video_error() = 0;
     return 0;
@@ -1798,8 +1831,10 @@ void Video_ClearPrimary() {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
     if (g_sdl.primary_buffer.empty()) return;
     std::memset(g_sdl.primary_buffer.data(), 0, g_sdl.primary_buffer.size());
-    const std::uint32_t clear_color = g_sdl.offscreen_depth == 8 ? g_sdl.palette_argb[0] : 0xFF000000U;
-    std::fill(g_sdl.rgba_buffer.begin(), g_sdl.rgba_buffer.end(), clear_color);
+    if (!uses_gpu_palette_locked()) {
+        const std::uint32_t clear_color = g_sdl.offscreen_depth == 8 ? g_sdl.palette_argb[0] : 0xFF000000U;
+        std::fill(g_sdl.rgba_buffer.begin(), g_sdl.rgba_buffer.end(), clear_color);
+    }
     present_locked(false);
 }
 
@@ -1819,7 +1854,7 @@ void Video_Direct(VideoDirectDraw draw, void* context) {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
     if (!draw || !initialized() || g_sdl.primary_buffer.empty()) return;
     draw(g_sdl.primary_buffer.data(), g_sdl.frame_pitch, g_sdl.frame_height, context);
-    convert_primary_to_rgba_locked();
+    if (!uses_gpu_palette_locked()) convert_primary_to_rgba_locked();
     present_locked(false);
 }
 

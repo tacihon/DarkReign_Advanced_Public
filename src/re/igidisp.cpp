@@ -1282,6 +1282,67 @@ int artillery_range(UNIT* unit) {
     return 0;
 }
 
+void draw_smooth_translucent_circle(TILE_BITMAP* bitmap, const GRAPH_CLIP_RECT* clip,
+                                    int cx, int cy, int radius, std::uint8_t color, float max_alpha) {
+    if (!bitmap || !bitmap->pixels || !clip || radius <= 0 || max_alpha <= 0.0f) return;
+    const int left = std::max(clip->x, 0);
+    const int top = std::max(clip->y, 0);
+    const int right = std::min(clip->x + clip->width, bitmap->width);
+    const int bottom = std::min(clip->y + clip->height, bitmap->height);
+    if (left >= right || top >= bottom) return;
+
+    constexpr float half_width = 1.25f;
+    const float r = static_cast<float>(radius);
+    const float inner_r = std::max(0.0f, r - half_width);
+    const float outer_r = r + half_width;
+    const int outer_int = static_cast<int>(std::ceil(outer_r));
+    if (right <= cx - outer_int || left > cx + outer_int || bottom <= cy - outer_int || top > cy + outer_int) return;
+
+    const int fg_r = palette_components.red[color] >> 1;
+    const int fg_g = palette_components.green[color] >> 1;
+    const int fg_b = palette_components.blue[color] >> 1;
+    const auto plot = [&](int px, int py, float alpha) {
+        if (px < left || px >= right || py < top || py >= bottom) return;
+        auto& dst = bitmap->pixels[py * bitmap->width + px];
+        const std::uint8_t bg = dst;
+        const int bg_r = palette_components.red[bg] >> 1;
+        const int bg_g = palette_components.green[bg] >> 1;
+        const int bg_b = palette_components.blue[bg] >> 1;
+        const float inv = 1.0f - alpha;
+        const int r5 = std::clamp(static_cast<int>(bg_r * inv + fg_r * alpha + 0.5f), 0, 31);
+        const int g5 = std::clamp(static_cast<int>(bg_g * inv + fg_g * alpha + 0.5f), 0, 31);
+        const int b5 = std::clamp(static_cast<int>(bg_b * inv + fg_b * alpha + 0.5f), 0, 31);
+        dst = rgb555_palette_indices[(r5 << 10) | (g5 << 5) | b5];
+    };
+
+    const int u_limit = static_cast<int>(std::ceil(outer_r * 0.70710678f)) + 1;
+    for (int u = 0; u <= u_limit; ++u) {
+        const float u_sq = static_cast<float>(u * u);
+        const float v_max_sq = outer_r * outer_r - u_sq;
+        if (v_max_sq < 0.0f) break;
+        const float v_min_sq = inner_r * inner_r - u_sq;
+        const int v_start = std::max(u, v_min_sq > 0.0f ? static_cast<int>(std::floor(std::sqrt(v_min_sq))) : 0);
+        const int v_end = static_cast<int>(std::ceil(std::sqrt(v_max_sq)));
+        for (int v = v_start; v <= v_end; ++v) {
+            const float dist = std::abs(std::sqrt(u_sq + static_cast<float>(v * v)) - r);
+            if (dist >= half_width) continue;
+            const float t = 1.0f - dist / half_width;
+            const float alpha = max_alpha * t * t * (3.0f - 2.0f * t);
+            if (alpha <= 0.01f) continue;
+            plot(cx + u, cy + v, alpha);
+            if (v != 0) plot(cx + u, cy - v, alpha);
+            if (u != 0) plot(cx - u, cy + v, alpha);
+            if (u != 0 && v != 0) plot(cx - u, cy - v, alpha);
+            if (u != v) {
+                plot(cx + v, cy + u, alpha);
+                if (u != 0) plot(cx + v, cy - u, alpha);
+                if (v != 0) plot(cx - v, cy + u, alpha);
+                if (u != 0 && v != 0) plot(cx - v, cy - u, alpha);
+            }
+        }
+    }
+}
+
 void display_artillery_ranges() {
     ITERATOR iterator{};
     Iterate_UnitInitList(&iterator, &g_selected_units);
@@ -1290,7 +1351,7 @@ void display_artillery_ranges() {
         if (range <= 0) continue;
         const int x = unit->pixel_x - tile_view_x() * 24 - ::dk::view_subtile_offset.x;
         const int y = unit->pixel_y - tile_view_y() * 24 - ::dk::view_subtile_offset.y + 32;
-        Graph_BmpCircle(Backbuf_GetBackbuffer(), message_clip(), nullptr, x, y, range * 24 + 12, 92);
+        draw_smooth_translucent_circle(Backbuf_GetBackbuffer(), message_clip(), x, y, range * 24 + 12, 92, 0.5f);
     }
 }
 
@@ -2572,11 +2633,8 @@ void IGI_UpdateMfdBackground(int mode) {
     case 2: {
         background(7, 448, 64);
         auto& tab = ::dk::igi_build_panel.advanced_orders;
-        // Advanced: with [Display] AdvancedTabs the orders tab always shows everything
-        // (basic and advanced together), so its Basic/Advanced bar is left out.
-        static const bool merged = adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1;
-        if (merged) tab = 1;
-        else IGI_DisplayTabBar(tab);
+        // Advanced: the orders tab always shows its merged advanced view without a Basic/Advanced bar.
+        tab = 1;
         IGI_DisplaySubTitle(97, ::dk::igi_localized_labels[11]);
         IGI_DisplaySubTitle(169, ::dk::igi_localized_labels[12]);
         if (tab) {
@@ -2595,11 +2653,8 @@ void IGI_UpdateMfdBackground(int mode) {
     case 3: {
         background(7, 448, 64);
         auto& tab = ::dk::igi_trail_panel.advanced;
-        // Advanced: with [Display] AdvancedTabs the trail tab always shows its advanced
-        // page (which has everything), without the Basic/Advanced bar.
-        static const bool merged = adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1;
-        if (merged) tab = 1;
-        else IGI_DisplayTabBar(tab);
+        // Advanced: the trail tab always shows its merged advanced view without a Basic/Advanced bar.
+        tab = 1;
         if (tab) {
             const int bottom_1 = igi_zones()[63].top;
             const int y_1 = sub(sub(bottom_1, Font_Height(1)), 2);

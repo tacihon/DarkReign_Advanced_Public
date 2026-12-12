@@ -1003,9 +1003,9 @@ std::uint8_t IGI_ChangeMfdMode(int mode) {
     case 2: zone = 0x1F; mask = ::dk::igi_build_panel.advanced_orders ? 8 : 4; break;
     case 3:
         // Advanced: the merged trail tab is always the advanced page.
-        if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) ::dk::igi_trail_panel.advanced = 1;
+        ::dk::igi_trail_panel.advanced = 1;
         zone = 0x20;
-        mask = ::dk::igi_trail_panel.advanced ? 0x20 : 0x10;
+        mask = 0x20;
         break;
     case 4: zone = 0x21; mask = 0x40; break;
     case 5: zone = 0x22; mask = 0x80; break;
@@ -3798,16 +3798,12 @@ void IGI_ProcessKeyboardEvents() {
         }
         break;
     case 0x18:
-        if (::dk::igi_shared.mfd_mode == 2 && adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) != 1)
-            ::dk::igi_build_panel.advanced_orders = !::dk::igi_build_panel.advanced_orders;
         IGI_SimulateMouseEvent(0x1F, 0x200, 1);
         break;
     case 0x19:
         if (!::dk::g_latin_fonts && (click_modifiers() & 3))
             keyboard_toggle_pause(original_data::str_005F9FC4, ::dk::tactics_run_options.paused == 0);
         else {
-            if (::dk::igi_shared.mfd_mode == 3 && adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) != 1)
-                ::dk::igi_trail_panel.advanced = !::dk::igi_trail_panel.advanced;
             IGI_SimulateMouseEvent(0x20, 0x200, 1);
         }
         break;
@@ -5702,13 +5698,11 @@ void IGI_ZHandlerBUPGDN(int event) {
 
 void IGI_ZHandlerORBASI(int event) {
     // Advanced: the merged orders tab has no Basic/Advanced bar.
-    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
-    advanced_panel(event, igi_build_panel.advanced_orders, 0);
+    (void)event;
 }
 
 void IGI_ZHandlerORADVA(int event) {
-    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
-    advanced_panel(event, igi_build_panel.advanced_orders, 1);
+    (void)event;
 }
 
 void IGI_ZHandlerORORD1(int event) {
@@ -5731,13 +5725,11 @@ void IGI_ZHandlerORSETD(int event) {
 
 void IGI_ZHandlerTRBASI(int event) {
     // Advanced: the merged trail tab has no Basic/Advanced bar.
-    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
-    advanced_panel(event, ::dk::igi_trail_panel.advanced, 0);
+    (void)event;
 }
 
 void IGI_ZHandlerTRADVA(int event) {
-    if (adv::GetInt("Display", "AdvancedTabs", 1, 0, 1) == 1) return;
-    advanced_panel(event, ::dk::igi_trail_panel.advanced, 1);
+    (void)event;
 }
 
 void IGI_ZHandlerTRMOVE(int event) {

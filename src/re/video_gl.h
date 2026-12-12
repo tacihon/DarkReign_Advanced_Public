@@ -101,6 +101,11 @@ public:
     void ClearOverlays() noexcept;
     void SetFogLayer(const FogLayer& fog) noexcept;
     void ClearFogLayer() noexcept;
+    void SetShellBackdrop(const std::uint32_t* rgba, int width, int height);
+    void ClearShellBackdrop() noexcept;
+    bool DrawMovieFrame(const std::uint8_t* bgra, int width, int height,
+                        int drawable_width, int drawable_height, std::string* error = nullptr);
+    void ReleaseMovieFrame() noexcept;
 #endif
     bool AllocateFrame(int width, int height, bool linear, std::string& error);
     void ReleaseFrame();
@@ -152,6 +157,19 @@ private:
     int palette_fog_origin_location_ = -1;
     int palette_fog_grid_location_ = -1;
     int palette_fog_clip_location_ = -1;
+    int palette_key_zero_location_ = -1;
+    unsigned backdrop_texture_ = 0;
+    int backdrop_width_ = 0;
+    int backdrop_height_ = 0;
+    bool backdrop_active_ = false;
+    bool backdrop_was_active_ = false;
+    std::vector<std::uint32_t> pending_backdrop_rgba_;
+    int pending_backdrop_w_ = 0;
+    int pending_backdrop_h_ = 0;
+    bool pending_backdrop_dirty_ = false;
+    unsigned movie_texture_ = 0;
+    int movie_width_ = 0;
+    int movie_height_ = 0;
     unsigned bloom_extract_program_ = 0;
     unsigned bloom_blur_program_ = 0;
     unsigned bloom_sampler_ = 0;

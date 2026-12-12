@@ -126,6 +126,12 @@ REDWIN_WINDOW *campaign_save_list{}, *campaign_selected_list{}, *training_briefi
               *credits_title{};
 
 void draw_window_picture(REDWIN_WINDOW* window) {
+    if (!window->parent && Video_HasShellBackdrop()) {
+        if (auto* bb = Backbuf_GetBackbuffer(); bb && bb->pixels) {
+            Graph_BmpFill(bb, nullptr, nullptr, 0);
+        }
+        return;
+    }
     if (const auto* picture = window->picture) {
         redwinDrawPIXL(picture, window->x, window->y,
             window->width, window->height, 0, 0);
@@ -493,6 +499,13 @@ std::intptr_t shellProcDIAL(REDWIN_WINDOW* window, unsigned message, RedwinWord 
             redwinPaletteSaveTemp(rgb + 8);
         }
         window->picture = chunkFind(image, 0x5049584CU);
+        if (const auto* art = reinterpret_cast<const char*>(a)) {
+            if (std::strcmp(art, "main") == 0) Video_LoadShellBackdrop("main_hd.bmp");
+            else if (std::strcmp(art, "single") == 0) Video_LoadShellBackdrop("single_hd.bmp");
+            else Video_ClearShellBackdrop();
+        } else {
+            Video_ClearShellBackdrop();
+        }
         window->proc = reinterpret_cast<RedwinProc>(b);
         timer = -1;
         return redwinSendMsg(window, message, a, b, c, d);
@@ -506,6 +519,7 @@ std::intptr_t shellProcDIAL(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         timer = static_cast<int>(static_cast<unsigned>(timer) - 1U);
         break;
     case 2:
+        Video_ClearShellBackdrop();
         if (save_notice_window == window) {
             save_notice_window = nullptr;
             save_notice = nullptr;
@@ -2768,6 +2782,7 @@ void shellStartup() {
 }
 
 void shellShutdown() {
+    Video_ClearShellBackdrop();
     Sound_StopEffect(&shell_themes[1]);
     Sound_StopEffect(&shell_themes[0]);
     const auto release = [](void*& allocation) {

@@ -66,6 +66,11 @@ void Video_SetFogOverlay(const std::uint8_t* corners, int grid_w, int grid_h,
                          float origin_x, float origin_y,
                          int clip_x, int clip_y, int clip_w, int clip_h);
 void Video_ClearFogOverlay();
+bool Video_LoadShellBackdrop(const char* filename);
+void Video_ClearShellBackdrop();
+bool Video_HasShellBackdrop() noexcept;
+bool Video_PresentMovieFrame(const std::uint8_t* bgra, int width, int height);
+void Video_ReleaseMovieFrame();
 
 // Pure pixel/palette conversion helpers (exposed for deterministic headless unit tests).
 std::uint32_t Video_PackPaletteEntry(std::uint8_t r, std::uint8_t g, std::uint8_t b, int brightness_level) noexcept;

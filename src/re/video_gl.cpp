@@ -435,9 +435,10 @@ const char* DesktopFragmentShaderSource() noexcept {
            "    return 2.0 * sin(a) * sin(a * 0.5) / (a * a);\n"
            "}\n"
            "void main() {\n"
+           "    vec4 base = texture(u_frame, v_uv);\n"
            "    vec3 c;\n"
            "    if (u_mode == 0) {\n"
-           "        c = texture(u_frame, v_uv).rgb;\n"
+           "        c = base.rgb;\n"
            "    } else {\n"
            "        vec2 t = v_uv * u_size - 0.5;\n"
            "        vec2 b = floor(t);\n"
@@ -487,7 +488,7 @@ const char* DesktopFragmentShaderSource() noexcept {
            "        c = (l + (c - l) * u_grade.y) * u_grade.z;\n"
            "        c = clamp(c, 0.0, 1.0);\n"
            "    }\n"
-           "    o_color = vec4(c, 1.0);\n"
+           "    o_color = vec4(c, base.a);\n"
            "}\n";
 }
 
@@ -522,7 +523,8 @@ const char* DesktopXbrShaderSource() noexcept {
            "    vec3 c = E;\n"
            "    float t = 1.0 / 255.0;\n"
            "    if (e < i && d(E, F) > t && d(E, H) > t) c = mix(E, d(E, F) <= d(E, H) ? F : H, 0.5);\n"
-           "    o_color = vec4(c, 1.0);\n"
+           "    float e_alpha = texture(u_frame, (P + 0.5) / u_size).a;\n"
+           "    o_color = vec4(c, e_alpha);\n"
            "}\n";
 }
 
@@ -536,6 +538,7 @@ const char* DesktopPaletteShaderSource() noexcept {
            "layout(binding = 2) uniform sampler2D u_fog_corners;\n"
            "layout(binding = 3) uniform usampler2D u_ui_mask;\n"
            "uniform int u_fog_on;\n"
+           "uniform int u_key_zero_alpha;\n"
            "uniform vec2 u_fog_origin;\n"
            "uniform vec2 u_fog_grid_size;\n"
            "uniform ivec4 u_fog_clip;\n"
@@ -555,7 +558,8 @@ const char* DesktopPaletteShaderSource() noexcept {
            "            rgb *= (1.0 - fog);\n"
            "        }\n"
            "    }\n"
-           "    o_color = vec4(rgb, 1.0);\n"
+           "    float alpha = (u_key_zero_alpha != 0 && idx == 0u) ? 0.0 : 1.0;\n"
+           "    o_color = vec4(rgb, alpha);\n"
            "}\n";
 }
 
@@ -811,6 +815,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     palette_fog_origin_location_ = api.glGetUniformLocation(palette_program_, "u_fog_origin");
     palette_fog_grid_location_ = api.glGetUniformLocation(palette_program_, "u_fog_grid_size");
     palette_fog_clip_location_ = api.glGetUniformLocation(palette_program_, "u_fog_clip");
+    palette_key_zero_location_ = api.glGetUniformLocation(palette_program_, "u_key_zero_alpha");
     api.glCreateTextures(GL_TEXTURE_2D, 1, &palette_texture_);
     SetSampling(api, palette_texture_, GL_NEAREST);
     api.glTextureStorage2D(palette_texture_, 1, GL_RGBA8, 256, 1);
@@ -876,6 +881,8 @@ void Presenter::Close() {
             if (vertex_buffer_ && api.glDeleteBuffers) api.glDeleteBuffers(1, &vertex_buffer_);
             if (vertex_array_ && api.glDeleteVertexArrays) api.glDeleteVertexArrays(1, &vertex_array_);
             if (palette_texture_) glDeleteTextures(1, &palette_texture_);
+            if (backdrop_texture_) glDeleteTextures(1, &backdrop_texture_);
+            if (movie_texture_) glDeleteTextures(1, &movie_texture_);
             if (palette_program_ && api.glDeleteProgram) api.glDeleteProgram(palette_program_);
             if (bloom_sampler_ && api.glDeleteSamplers) api.glDeleteSamplers(1, &bloom_sampler_);
             if (bloom_extract_program_ && api.glDeleteProgram) api.glDeleteProgram(bloom_extract_program_);
@@ -895,6 +902,14 @@ void Presenter::Close() {
     fog_grid_w_ = fog_grid_h_ = fog_mask_w_ = fog_mask_h_ = 0;
     fog_layer_ = {};
     fog_was_active_ = false;
+    backdrop_texture_ = 0;
+    backdrop_width_ = backdrop_height_ = 0;
+    backdrop_active_ = backdrop_was_active_ = false;
+    pending_backdrop_rgba_.clear();
+    pending_backdrop_w_ = pending_backdrop_h_ = 0;
+    pending_backdrop_dirty_ = false;
+    movie_texture_ = 0;
+    movie_width_ = movie_height_ = 0;
     cached_fog_corners_.clear();
     bloom_extract_program_ = bloom_blur_program_ = bloom_sampler_ = overlay_program_ = 0;
     overlays_.clear();
@@ -1225,6 +1240,81 @@ void Presenter::ClearFogLayer() noexcept {
     fog_layer_ = {};
 }
 
+void Presenter::SetShellBackdrop(const std::uint32_t* rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0) {
+        ClearShellBackdrop();
+        return;
+    }
+    const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    if (!backdrop_active_ || pending_backdrop_w_ != width || pending_backdrop_h_ != height ||
+        pending_backdrop_rgba_.size() != count ||
+        std::memcmp(pending_backdrop_rgba_.data(), rgba, count * sizeof(std::uint32_t)) != 0) {
+        pending_backdrop_rgba_.assign(rgba, rgba + count);
+        pending_backdrop_w_ = width;
+        pending_backdrop_h_ = height;
+        pending_backdrop_dirty_ = true;
+    }
+    backdrop_active_ = true;
+}
+
+void Presenter::ClearShellBackdrop() noexcept {
+    backdrop_active_ = false;
+}
+
+void Presenter::ReleaseMovieFrame() noexcept {
+    if (movie_texture_ && context_ && SDL_GL_GetCurrentContext() == context_) {
+        glDeleteTextures(1, &movie_texture_);
+    }
+    movie_texture_ = 0;
+    movie_width_ = movie_height_ = 0;
+}
+
+bool Presenter::DrawMovieFrame(const std::uint8_t* bgra, int width, int height,
+                               int drawable_width, int drawable_height, std::string* error) {
+    if (!gl_ || !program_ || !bgra || width <= 0 || height <= 0 ||
+        drawable_width <= 0 || drawable_height <= 0 ||
+        SDL_GL_GetCurrentContext() != context_) {
+        if (error) *error = "movie frame draw: invalid texture, drawable or OpenGL context";
+        return false;
+    }
+    auto& api = *gl_;
+    if (!movie_texture_ || movie_width_ != width || movie_height_ != height) {
+        if (movie_texture_) glDeleteTextures(1, &movie_texture_);
+        api.glCreateTextures(GL_TEXTURE_2D, 1, &movie_texture_);
+        SetSampling(api, movie_texture_, GL_LINEAR);
+        api.glTextureStorage2D(movie_texture_, 1, GL_RGBA8, width, height);
+        movie_width_ = width;
+        movie_height_ = height;
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    api.glTextureSubImage2D(movie_texture_, 0, 0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, bgra);
+
+    const Viewport vp = FitViewport(width, height, drawable_width, drawable_height);
+    api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+    api.glBindVertexArray(vertex_array_);
+    api.glUseProgram(program_);
+    api.glBindTextureUnit(0, movie_texture_);
+    api.glBindTextureUnit(1, 0);
+    api.glProgramUniform1i(program_, final_mode_location_, 0);
+    api.glProgramUniform2f(program_, final_size_location_,
+                           static_cast<GLfloat>(width), static_cast<GLfloat>(height));
+    api.glProgramUniform1f(program_, final_sharpen_location_, 0.0f);
+    api.glProgramUniform1f(program_, final_bloom_location_, 0.0f);
+    api.glProgramUniform1i(program_, final_grade_on_location_, 0);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glViewport(vp.x, drawable_height - vp.y - vp.h, vp.w, vp.h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    api.glBindTextureUnit(0, texture_);
+    if (!error && !debug_enabled_) return true;
+    const auto code = glGetError();
+    if (code == GL_NO_ERROR) return true;
+    if (error) *error = "movie frame draw: " + GlError(code);
+    return false;
+}
+
 void Presenter::RenderOverlays(Viewport viewport, int drawable_height) {
     if (!overlay_program_ || overlays_.empty() || width_ <= 0 || height_ <= 0) return;
     auto& api = *gl_;
@@ -1277,6 +1367,14 @@ void Presenter::ReleaseFrame() {
     fog_grid_w_ = fog_grid_h_ = fog_mask_w_ = fog_mask_h_ = 0;
     fog_layer_ = {};
     fog_was_active_ = false;
+    backdrop_texture_ = 0;
+    backdrop_width_ = backdrop_height_ = 0;
+    backdrop_active_ = backdrop_was_active_ = false;
+    pending_backdrop_rgba_.clear();
+    pending_backdrop_w_ = pending_backdrop_h_ = 0;
+    pending_backdrop_dirty_ = false;
+    movie_texture_ = 0;
+    movie_width_ = movie_height_ = 0;
     cached_fog_corners_.clear();
     shadow_pixels_.clear();
     shadow_bpp_ = 0;
@@ -1378,7 +1476,46 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bo
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glViewport(viewport.x, drawable_height - viewport.y - viewport.h, viewport.w, viewport.h);
+
+    if (backdrop_active_) {
+        if (pending_backdrop_dirty_ && !pending_backdrop_rgba_.empty()) {
+            if (!backdrop_texture_ || backdrop_width_ != pending_backdrop_w_ || backdrop_height_ != pending_backdrop_h_) {
+                if (backdrop_texture_) glDeleteTextures(1, &backdrop_texture_);
+                api.glCreateTextures(GL_TEXTURE_2D, 1, &backdrop_texture_);
+                SetSampling(api, backdrop_texture_, GL_LINEAR);
+                api.glTextureStorage2D(backdrop_texture_, 1, GL_RGBA8, pending_backdrop_w_, pending_backdrop_h_);
+                backdrop_width_ = pending_backdrop_w_;
+                backdrop_height_ = pending_backdrop_h_;
+            }
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            api.glTextureSubImage2D(backdrop_texture_, 0, 0, 0, backdrop_width_, backdrop_height_,
+                                    GL_RGBA, GL_UNSIGNED_BYTE, pending_backdrop_rgba_.data());
+            pending_backdrop_dirty_ = false;
+        }
+        if (backdrop_texture_) {
+            api.glBindTextureUnit(0, backdrop_texture_);
+            api.glBindTextureUnit(1, 0);
+            api.glProgramUniform1i(program_, final_mode_location_, 0);
+            api.glProgramUniform2f(program_, final_size_location_,
+                                   static_cast<GLfloat>(backdrop_width_),
+                                   static_cast<GLfloat>(backdrop_height_));
+            api.glProgramUniform1f(program_, final_sharpen_location_, 0.0f);
+            api.glProgramUniform1f(program_, final_bloom_location_, 0.0f);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+            api.glBindTextureUnit(0, active_filter_ == Filter::xbr ? xbr_texture_ : texture_);
+            api.glBindTextureUnit(1, active_bloom > 0.0f ? bloom_textures_[0] : 0);
+            api.glProgramUniform1i(program_, final_mode_location_, mode);
+            api.glProgramUniform2f(program_, final_size_location_, tex_w, tex_h);
+            api.glProgramUniform1f(program_, final_sharpen_location_, sharpen);
+            api.glProgramUniform1f(program_, final_bloom_location_, active_bloom);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
+    }
+
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (backdrop_active_ && backdrop_texture_) glDisable(GL_BLEND);
     RenderOverlays(viewport, drawable_height);
     // Leave the frame texture bound on unit 0: readers of the last upload expect it.
     api.glBindTextureUnit(1, 0);
@@ -1497,12 +1634,17 @@ bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* pa
         }
     }
 
+    if (backdrop_active_ != backdrop_was_active_) {
+        backdrop_was_active_ = backdrop_active_;
+        force_full_resolve = true;
+    }
     const bool full_resolve = force_full_resolve || palette_dirty || fog_changed;
     const bool need_resolve = full_resolve || pixels_dirty;
     if (need_resolve) {
         api.glBindVertexArray(vertex_array_);
         api.glUseProgram(palette_program_);
         api.glProgramUniform1i(palette_program_, palette_fog_on_location_, fog_active ? 1 : 0);
+        api.glProgramUniform1i(palette_program_, palette_key_zero_location_, backdrop_active_ ? 1 : 0);
         if (fog_active) {
             api.glProgramUniform2f(palette_program_, palette_fog_origin_location_,
                                    fog_layer_.origin_x, fog_layer_.origin_y);

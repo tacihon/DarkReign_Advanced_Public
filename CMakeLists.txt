@@ -311,7 +311,7 @@ target_compile_definitions(darkreign-engine PUBLIC
     SDL_MAIN_HANDLED UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(darkreign-engine PUBLIC
     darkreign-zlib104 SDL3::SDL3-static SDL3_mixer::SDL3_mixer-static darkreign-libsmacker OpenGL::GL
-    darkreign-anet ws2_32 winmm user32 gdi32 shell32 dbghelp ole32 mfplat mfplay mfuuid)
+    darkreign-anet ws2_32 winmm user32 gdi32 shell32 dbghelp ole32 mfplat mfreadwrite mfuuid)
 
 add_executable(darkreign WIN32 src/re/dk_standalone_main.cpp)
 # Match the pinned PE's stack reserve and commit. Net_trans alone uses 1 MB.

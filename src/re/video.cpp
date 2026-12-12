@@ -152,6 +152,9 @@ struct SdlState {
     std::vector<std::uint8_t> pre_fog_buffer;
     std::vector<std::uint32_t> fog_ui_mask;
     int fog_mask_w = 0, fog_mask_h = 0;
+    bool backdrop_active = false;
+    int backdrop_w = 0, backdrop_h = 0;
+    std::vector<std::uint32_t> backdrop_rgba;
 #endif
 };
 
@@ -727,6 +730,11 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     if (!detail && !g_sdl.first_frame_presented) detail = &g_sdl.startup_present_error;
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.presenter.SetOverlays(g_sdl.overlays);
+    if (gpu_palette && g_sdl.backdrop_active && !g_sdl.backdrop_rgba.empty()) {
+        g_sdl.presenter.SetShellBackdrop(g_sdl.backdrop_rgba.data(), g_sdl.backdrop_w, g_sdl.backdrop_h);
+    } else {
+        g_sdl.presenter.ClearShellBackdrop();
+    }
     if (gpu_palette && g_sdl.fog_active && !g_sdl.fog_corners.empty() && !g_sdl.fog_ui_mask.empty()) {
         video_gl::FogLayer fog{};
         fog.active = true;
@@ -1946,6 +1954,93 @@ void Video_ClearFogOverlay() {
 #ifndef DARKREIGN_PORTMASTER
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
     g_sdl.fog_active = false;
+#endif
+}
+
+bool Video_LoadShellBackdrop(const char* filename) {
+#ifndef DARKREIGN_PORTMASTER
+    if (!filename || !*filename) {
+        Video_ClearShellBackdrop();
+        return false;
+    }
+    SDL_Surface* loaded = nullptr;
+    if (const char* base = SDL_GetBasePath()) {
+        std::string full_path = std::string(base) + filename;
+        loaded = SDL_LoadBMP(full_path.c_str());
+    }
+    if (!loaded) loaded = SDL_LoadBMP(filename);
+    if (!loaded) {
+        Video_ClearShellBackdrop();
+        return false;
+    }
+    SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(loaded);
+    if (!rgba || rgba->w <= 0 || rgba->h <= 0) {
+        if (rgba) SDL_DestroySurface(rgba);
+        Video_ClearShellBackdrop();
+        return false;
+    }
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(rgba->w) * static_cast<std::size_t>(rgba->h));
+    const auto* src = static_cast<const std::uint8_t*>(rgba->pixels);
+    const std::size_t row_bytes = static_cast<std::size_t>(rgba->w) * sizeof(std::uint32_t);
+    for (int y = 0; y < rgba->h; ++y) {
+        std::memcpy(pixels.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(rgba->w),
+                    src + static_cast<std::size_t>(y) * static_cast<std::size_t>(rgba->pitch),
+                    row_bytes);
+    }
+    const int w = rgba->w;
+    const int h = rgba->h;
+    SDL_DestroySurface(rgba);
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.backdrop_rgba = std::move(pixels);
+    g_sdl.backdrop_w = w;
+    g_sdl.backdrop_h = h;
+    g_sdl.backdrop_active = true;
+    return true;
+#else
+    (void)filename;
+    return false;
+#endif
+}
+
+void Video_ClearShellBackdrop() {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.backdrop_active = false;
+#endif
+}
+
+bool Video_HasShellBackdrop() noexcept {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    return g_sdl.backdrop_active;
+#else
+    return false;
+#endif
+}
+
+bool Video_PresentMovieFrame(const std::uint8_t* bgra, int width, int height) {
+#ifndef DARKREIGN_PORTMASTER
+    if (!bgra || width <= 0 || height <= 0) return false;
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    if (!g_sdl.window || !is_main_thread()) return false;
+    if (!update_window_rect_locked()) return true;
+    if (g_sdl.drawable_width <= 0 || g_sdl.drawable_height <= 0) return true;
+    if (!g_sdl.presenter.DrawMovieFrame(bgra, width, height, g_sdl.drawable_width, g_sdl.drawable_height))
+        return false;
+    return g_sdl.presenter.Swap();
+#else
+    (void)bgra;
+    (void)width;
+    (void)height;
+    return false;
+#endif
+}
+
+void Video_ReleaseMovieFrame() {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    if (is_main_thread()) g_sdl.presenter.ReleaseMovieFrame();
 #endif
 }
 

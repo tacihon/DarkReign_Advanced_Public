@@ -938,7 +938,7 @@ inline C_LINKED_LIST loaded_aips_storage{};
 inline auto& loaded_aips() noexcept { return loaded_aips_storage; }
 inline std::uint32_t save_mode_storage{};
 inline auto& save_mode() noexcept { return save_mode_storage; }
-inline IGI_ZONE igi_zones_storage[98]{};
+inline IGI_ZONE igi_zones_storage[99]{};
 inline auto& igi_zones() noexcept { return igi_zones_storage; }
 inline std::int32_t igi_zone_count_storage{};
 inline auto& igi_zone_count() noexcept { return igi_zone_count_storage; }

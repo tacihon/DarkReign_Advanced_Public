@@ -299,7 +299,7 @@ void trace(int severity, int line, const char* file, const char* format, Args...
 }
 
 int standard_display_offset(int index) {
-    require(index >= 0 && index < 98, 0x272, original_data::str_005D0AD8, original_data::str_005D0AC0);
+    require(index >= 0 && index < 99, 0x272, original_data::str_005D0AD8, original_data::str_005D0AC0);
     const auto& zone = igi_zones()[index];
     require(!zone.kind, 0x273, original_data::str_005D0B24, original_data::str_005D0AFC);
     if (!zone.available) return 3;
@@ -1765,7 +1765,7 @@ void IGI_DisplayTestZone(int index) {
 }
 
 void IGI_DispStdBtn(int index) {
-    require(index >= 0 && index < 98, 0xAC1, original_data::str_005D1138, original_data::str_005D1120);
+    require(index >= 0 && index < 99, 0xAC1, original_data::str_005D1138, original_data::str_005D1120);
     auto& zone = igi_zones()[index];
     require(zone.kind == 0, 0xAC2, original_data::str_005D1184, original_data::str_005D115C);
     if (!zone.update) return;
@@ -2050,7 +2050,7 @@ void IGI_DispMiscZone(int index) {
         sunken(0, 1);
         SList_Display(::dk::igi_trail_panel.list);
         break;
-    case 80: case 81: case 82: case 83: {
+    case 80: case 81: case 82: case 83: case 98: {
         const int state = index == 82 ? ::dk::igi_display_skip : 0;
         sunken(1, 1);
         copy(&graphics()[27], zone.left, zone.top, mul(state, 103), 0, zone.slider.offset, 15);
@@ -2544,6 +2544,8 @@ void IGI_DisplayTabBar(int mode) {
     Font_XPrint((high ? 561 : 560) + layout.right_dx, high ? 78 : 77, ::dk::igi_localized_labels[16], 0, 1, colors, nullptr, nullptr);
 }
 
+namespace { void draw_voice_slider_icon(int x, int y); }
+
 void IGI_UpdateMfdBackground(int mode) {
     const auto layout = ComputeGameplayLayout(Video_OffScreenXSize(), Video_OffScreenYSize());
     const auto background = [&layout](int index, int x, int y) {
@@ -2612,7 +2614,11 @@ void IGI_UpdateMfdBackground(int mode) {
         break;
     case 5:
         background(7, 448, 64);
-        background(28, 474, 105);
+        copy(&graphics()[28], 474 + layout.right_dx, 96, 0, 0, 50, 18);
+        draw_voice_slider_icon(474 + layout.right_dx, 116);
+        copy(&graphics()[28], 474 + layout.right_dx, 136, 0, 23, 50, 18);
+        copy(&graphics()[28], 474 + layout.right_dx, 156, 0, 46, 50, 18);
+        copy(&graphics()[28], 474 + layout.right_dx, 176, 0, 71, 50, 18);
         IGI_DisplaySubTitle(78, ::dk::igi_localized_labels[10]);
         break;
     case 6:
@@ -2720,6 +2726,7 @@ namespace {
 // Advanced: the user's top bar buttons - help (left end of the bar) and hold
 // position (right after Stop), drawn over the bar's filler where there is room.
 #include "adv_topbar_icons.inc"
+#include "adv_voice_icon.inc"
 
 struct TopIcon { int x, y, w, h; bool shown; };
 
@@ -2788,6 +2795,10 @@ void draw_icon(const std::uint32_t* pixels, int sheet_width, int frame_width, in
             target = nearest_colour(r, g, b);
         }
     }
+}
+
+void draw_voice_slider_icon(int x, int y) {
+    draw_icon(kVoiceIcon, kVoiceIconWidth, kVoiceIconWidth, kVoiceIconHeight, 0, x, y);
 }
 
 const char* topbar_tip(int which) {

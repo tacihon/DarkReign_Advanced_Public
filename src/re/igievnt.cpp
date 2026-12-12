@@ -179,14 +179,14 @@ int signed_magnitude(int value) {
 }
 
 void popup_requested(int zone, int requested) {
-    require(zone >= 0 && zone < 98, 0x3E7, original_data::str_005F8A64, original_data::str_005F8A4C);
+    require(zone >= 0 && zone < 99, 0x3E7, original_data::str_005F8A64, original_data::str_005F8A4C);
     auto& item = igi_zones()[zone];
     require(item.kind == 3, 0x3E8, original_data::str_005F8AB0, original_data::str_005F8A88);
     item.value = requested;
 }
 
 int toggle_popup(int zone, bool check_index) {
-    if (check_index) require(zone >= 0 && zone < 98, 0x3F3, original_data::str_005F8AEC, original_data::str_005F8AD4);
+    if (check_index) require(zone >= 0 && zone < 99, 0x3F3, original_data::str_005F8AEC, original_data::str_005F8AD4);
     require(igi_zones()[zone].kind == 3, 0x3F4, original_data::str_005F8B38, original_data::str_005F8B10);
     if (zone_enabled(zone)) change_enabled(zone, 0);
     else if (idle()) {
@@ -199,10 +199,10 @@ int toggle_popup(int zone, bool check_index) {
 void set_button(int zone, bool state) {
     auto& item = igi_zones()[zone];
     if (state) {
-        require(zone >= 0 && zone < 98, 0x5B6, original_data::str_005F8E2C, original_data::str_005F8E14);
+        require(zone >= 0 && zone < 99, 0x5B6, original_data::str_005F8E2C, original_data::str_005F8E14);
         require(item.kind == 0, 0x5B7, original_data::str_005F8E78, original_data::str_005F8E50);
     } else {
-        require(zone >= 0 && zone < 98, 0x5C6, original_data::str_005F8EB4, original_data::str_005F8E9C);
+        require(zone >= 0 && zone < 99, 0x5C6, original_data::str_005F8EB4, original_data::str_005F8E9C);
         require(item.kind == 0, 0x5C7, original_data::str_005F8F00, original_data::str_005F8ED8);
     }
     auto& value = item.value;
@@ -448,7 +448,7 @@ void play_unit_sound(UNIT* unit) {
         require(count <= 4, 0x96, original_data::str_005F8598, original_data::str_005F8578);
         const int index = std::bit_cast<int>(Random_NonSync(count));
         require(index >= 0 && index < count, 0x98, original_data::str_005F85E0, original_data::str_005F85BC);
-        Sound_Effect(&sounds[index], owner);
+        Sound_VoiceEffect(&sounds[index], owner);
     }
 }
 
@@ -687,9 +687,17 @@ int IGI_PlayEffectAtLocation(const SOUND_EFFECT* effect, int x, int y, int owner
     int volume = wrapped_product(effect->volume, wrapped_difference(range, distance)) / range;
     if (!stock && effect->volume > 0) volume = std::max(1, volume);
     int balance = 64;
-    if (::dk::tactics_settings.scroll_inverted)
-        balance = stock ? wrapped_product(wrapped_difference(horizontal, -range), 127) / wrapped_product(range, 2)
-            : 64 + static_cast<int>(63LL * horizontal / range);
+    // Stock TACTICS.CFG ships with EnablePanning=0 (scroll_inverted); enable stereo panning by default via INI.
+    if (::dk::tactics_settings.scroll_inverted || adv::GetInt("Sound", "StereoPanning", 1, 0, 1) == 1) {
+        if (stock) {
+            balance = wrapped_product(wrapped_difference(horizontal, -range), 127) / wrapped_product(range, 2);
+        } else {
+            // Normalize pan across the visible screen width rather than diagonal range.
+            const int pan_span = std::max(1, center_dx);
+            const int clamped_x = std::clamp(horizontal, -pan_span, pan_span);
+            balance = 64 + (63 * clamped_x) / pan_span;
+        }
+    }
     Sound_PlaySoundEffect(effect, owner, volume, vertical, balance);
     return 1;
 }
@@ -1557,13 +1565,16 @@ void IGI_SetupZonesMenuMfd() {
     };
     // Advanced: the sliders start at the volumes playing now (kept across missions,
     // loads and restarts in dkreign_Advanced.ini [Sound]) and change nothing by themselves.
-    volume_slider(0x50, &::dk::IGI_ZHandlerMESOUN, &::dk::IGI_ChangeDigitalVolume, 0x69, 0x77, 0x7F,
+    volume_slider(0x50, &::dk::IGI_ZHandlerMESOUN, &::dk::IGI_ChangeDigitalVolume, 97, 111, 0x7F,
                   static_cast<std::uint16_t>(Sound_GetDigitalVolume()), 0);
     IGI_SetZoneEnabled(0x50, Sound_DigitalOn());
-    volume_slider(0x51, &::dk::IGI_ZHandlerMEMUSI, &::dk::IGI_ChangeMusicVolume, 0x81, 0x8F, 0x7F,
+    volume_slider(0x62, &::dk::IGI_ZHandlerMEVOIC, &::dk::IGI_ChangeVoiceVolume, 117, 131, 0x7F,
+                  static_cast<std::uint16_t>(Sound_GetVoiceVolume()), 0);
+    IGI_SetZoneEnabled(0x62, Sound_DigitalOn());
+    volume_slider(0x51, &::dk::IGI_ZHandlerMEMUSI, &::dk::IGI_ChangeMusicVolume, 137, 151, 0x7F,
                   static_cast<std::uint16_t>(Sound_GetCdVolume()), 0);
     IGI_SetZoneEnabled(0x51, Sound_RedbookOn());
-    volume_slider(0x52, &::dk::IGI_ZHandlerMEGAME, &::dk::IGI_ChangeGameSpeed, 0x97, 0xA5, 0x3C, static_cast<std::uint16_t>(::dk::tactics_settings.speed), 0);
+    volume_slider(0x52, &::dk::IGI_ZHandlerMEGAME, &::dk::IGI_ChangeGameSpeed, 157, 171, 0x3C, static_cast<std::uint16_t>(::dk::tactics_settings.speed), 0);
     IGI_ZISlider(0x53, &::dk::IGI_ZHandlerMESCRL, &::dk::IGI_ChangeScrollSpeed, 1,
                  0x210, 0xB1, 0x67, 0xF, 0x32, ::dk::tactics_settings.scroll_speed, 1, 0x80);
 }
@@ -1625,7 +1636,7 @@ void IGI_ApplyLayout(const GameplayLayout& layout) {
     shift(0x1E, 0x23, layout.right_dx, 0);
     shift(0x28, 0x2B, layout.right_dx, layout.build_extra_h);
     relocate(0x2C, 448 + layout.right_dx, 64, 639 + layout.right_dx, 64 + layout.build_list_h - 1);
-    shift(0x2D, 0x61, layout.right_dx, 0);
+    shift(0x2D, 0x62, layout.right_dx, 0);
     shift(0x26, 0x27, layout.right_dx, layout.bottom_dy);
 
     const auto& briefing = igi_zones()[3];
@@ -1673,7 +1684,7 @@ void IGI_InitEvent() {
     IGI_InitEventInfo();
     IGI_SetupZones();
     IGI_InitScrollLists();
-    for (int index = 1; index <= 0x61; ++index) {
+    for (int index = 1; index <= 0x62; ++index) {
         const auto& zone = igi_zones()[index];
         base_zone_bounds[index] = {zone.left, zone.top, zone.right, zone.bottom};
     }
@@ -4239,7 +4250,7 @@ bool CancelPadPopup() {
 
 int PadInitialPriority(const HudFocusTarget& target, bool prefer_mfd) {
     const bool toolbar = target.zone >= 0x17 && target.zone <= 0x1D;
-    const bool panel = target.zone >= 0x28 && target.zone <= 0x61;
+    const bool panel = target.zone >= 0x28 && target.zone <= 0x62;
     if (prefer_mfd) {
         if (target.zone == 0x2C) return 0; // Start on a build icon, not its scroll buttons.
         return panel ? 1 : toolbar ? 2 : 3;
@@ -4355,7 +4366,7 @@ void IGI_PadAction(PadAction action) {
     const auto from = IGI_PadFocusedTarget();
     if (action == PadAction::activate) {
         const int index = from ? from->zone : 0;
-        if (index >= 0x50 && index <= 0x53) {
+        if ((index >= 0x50 && index <= 0x53) || index == 0x62) {
             pad_slider = index;
             pad_value = slider(index).value;
             pad_offset = slider(index).offset;
@@ -5196,7 +5207,7 @@ int IGI_NoCurrentOperation() {
 }
 
 int IGI_PopUpRequested(int zone) {
-    require(zone >= 0 && zone < 98, 0x3DA, original_data::str_005F89DC, original_data::str_005F89C4);
+    require(zone >= 0 && zone < 99, 0x3DA, original_data::str_005F89DC, original_data::str_005F89C4);
     auto& item = igi_zones()[zone];
     require(item.kind == 3, 0x3DB, original_data::str_005F8A28, original_data::str_005F8A00);
     return item.value;
@@ -5284,7 +5295,7 @@ void IGI_StdBtnToggle(int zone) {
 }
 
 void IGI_SetStdBtnAvailability(int zone, int available) {
-    require(zone >= 0 && zone < 98, 0x5A6, original_data::str_005F8DA4, original_data::str_005F8D8C);
+    require(zone >= 0 && zone < 99, 0x5A6, original_data::str_005F8DA4, original_data::str_005F8D8C);
     auto& item = igi_zones()[zone];
     require(item.kind == 0, 0x5A7, original_data::str_005F8DF0, original_data::str_005F8DC8);
     auto& value = item.available;
@@ -5303,8 +5314,8 @@ void IGI_StdBtnTurnOff(int zone) {
 }
 
 void IGI_StdBtnSetOnOff(int zone, int on) {
-    require(zone >= 0 && zone < 98, 0x5D6, original_data::str_005F8F3C, original_data::str_005F8F24);
-    if (zone < 0 || zone >= 98) return;
+    require(zone >= 0 && zone < 99, 0x5D6, original_data::str_005F8F3C, original_data::str_005F8F24);
+    if (zone < 0 || zone >= 99) return;
     require(igi_zones()[zone].kind == 0, 0x5D7, original_data::str_005F8F88, original_data::str_005F8F60);
     set_button(zone, on != 0);
 }
@@ -5415,6 +5426,11 @@ void IGI_SetViewTeamResource(int resource) {
 void IGI_ChangeDigitalVolume(std::uint16_t volume) {
     Sound_SetDigitalVolume(volume & 0xFFFF);
     adv::SetInt("Sound", "EffectsVolume", Sound_GetDigitalVolume());
+}
+
+void IGI_ChangeVoiceVolume(std::uint16_t volume) {
+    Sound_SetVoiceVolume(volume & 0xFFFF);
+    adv::SetInt("Sound", "VoiceVolume", Sound_GetVoiceVolume());
 }
 
 void IGI_ChangeMusicVolume(std::uint16_t volume) {
@@ -5736,6 +5752,10 @@ void IGI_ZHandlerMEPOPU(int event) {
 
 void IGI_ZHandlerMESOUN(int event) {
     slider_event(0x50, event);
+}
+
+void IGI_ZHandlerMEVOIC(int event) {
+    slider_event(0x62, event);
 }
 
 void IGI_ZHandlerMEMUSI(int event) {

@@ -201,6 +201,52 @@ int get_free_voice(std::int32_t priority) {
     return -1;
 }
 
+std::int32_t start_cache_effect(std::int32_t slot, SoundVoice* voice, std::int32_t volume,
+    std::int32_t owner, std::int32_t priority, std::int32_t id, std::int32_t loops, std::int32_t pan,
+    audio::Category category) {
+    assert_sound(slot >= 0, 0x326, original_data::str_005D1BF0, original_data::str_005D1BE0);
+    assert_sound(slot < kCacheSlots, 0x327, original_data::str_005D1C34, original_data::str_005D1C14);
+    auto* asset = cache()[slot].asset;
+    const auto now = audio::milliseconds();
+    const auto volume_word = static_cast<std::uint32_t>(volume);
+    if (now - asset->last_play_ms <= 200 && volume_word - asset->last_volume < 32) return 0;
+    asset->last_play_ms = now;
+    asset->last_volume = volume_word;
+    if (!audio::start_voice(voice->channel, cache()[slot].buffer,
+                            static_cast<std::size_t>(asset->bytes), loops, volume, pan, category)) {
+        log(2, 0x344, original_data::str_005D1C58, original_data::str_005D1C7C, asset->name);
+        asset->failed = 1;
+        return 0;
+    }
+    voice->asset = asset;
+    voice->owner = owner;
+    voice->priority = priority;
+    voice->effect_id = id;
+    return 1;
+}
+
+std::int32_t play_sound_effect(const SOUND_EFFECT* effect, std::int32_t owner,
+    std::int32_t volume, std::int32_t priority, std::int32_t pan, audio::Category category) {
+    assert_sound(effect != nullptr, 0x3BB, original_data::str_005D1CA8, original_data::str_005D1CA4);
+    if (!digital_on() || !effect->asset) return 1;
+    if (owner < -1) {
+        log(2, 0x1E0, original_data::str_005D1A58, original_data::str_005D1A7C, owner);
+    } else if (owner != -1) {
+        for (int i = 0; i < voice_count(); ++i) {
+            auto& voice = voices()[i];
+            if (audio::voice_playing(voice.channel) && voice.owner == owner) {
+                audio::stop_voice(voice.channel);
+            }
+        }
+    }
+    const auto voice = get_free_voice(priority);
+    if (voice == -1) return 0;
+    const auto slot = Sound_HitCache(effect->asset);
+    if (slot == -1) return 0;
+    return start_cache_effect(slot, &voices()[voice], clamp_level(volume == -1 ? effect->volume : volume),
+        owner, priority, effect->id, effect->loops, clamp_level(pan), category);
+}
+
 } // namespace
 
 void Sound_ClearInitialisedEffects() {
@@ -294,25 +340,7 @@ bool Sound_IsClearedEffect(const SOUND_EFFECT* effect) {
 
 std::int32_t Sound_StartCacheEffect(std::int32_t slot, SoundVoice* voice, std::int32_t volume,
     std::int32_t owner, std::int32_t priority, std::int32_t id, std::int32_t loops, std::int32_t pan) {
-    assert_sound(slot >= 0, 0x326, original_data::str_005D1BF0, original_data::str_005D1BE0);
-    assert_sound(slot < kCacheSlots, 0x327, original_data::str_005D1C34, original_data::str_005D1C14);
-    auto* asset = cache()[slot].asset;
-    const auto now = audio::milliseconds();
-    const auto volume_word = static_cast<std::uint32_t>(volume);
-    if (now - asset->last_play_ms <= 200 && volume_word - asset->last_volume < 32) return 0;
-    asset->last_play_ms = now;
-    asset->last_volume = volume_word;
-    if (!audio::start_voice(voice->channel, cache()[slot].buffer,
-                            static_cast<std::size_t>(asset->bytes), loops, volume, pan)) {
-        log(2, 0x344, original_data::str_005D1C58, original_data::str_005D1C7C, asset->name);
-        asset->failed = 1;
-        return 0;
-    }
-    voice->asset = asset;
-    voice->owner = owner;
-    voice->priority = priority;
-    voice->effect_id = id;
-    return 1;
+    return start_cache_effect(slot, voice, volume, owner, priority, id, loops, pan, audio::Category::sfx);
 }
 
 std::int32_t Sound_GetFreeVoice(std::int32_t priority) {
@@ -321,24 +349,7 @@ std::int32_t Sound_GetFreeVoice(std::int32_t priority) {
 
 std::int32_t Sound_PlaySoundEffect(const SOUND_EFFECT* effect, std::int32_t owner,
     std::int32_t volume, std::int32_t priority, std::int32_t pan) {
-    assert_sound(effect != nullptr, 0x3BB, original_data::str_005D1CA8, original_data::str_005D1CA4);
-    if (!digital_on() || !effect->asset) return 1;
-    if (owner < -1) {
-        log(2, 0x1E0, original_data::str_005D1A58, original_data::str_005D1A7C, owner);
-    } else if (owner != -1) {
-        for (int i = 0; i < voice_count(); ++i) {
-            auto& voice = voices()[i];
-            if (audio::voice_playing(voice.channel) && voice.owner == owner) {
-                audio::stop_voice(voice.channel);
-            }
-        }
-    }
-    const auto voice = get_free_voice(priority);
-    if (voice == -1) return 0;
-    const auto slot = Sound_HitCache(effect->asset);
-    if (slot == -1) return 0;
-    return Sound_StartCacheEffect(slot, &voices()[voice], clamp_level(volume == -1 ? effect->volume : volume),
-        owner, priority, effect->id, effect->loops, clamp_level(pan));
+    return play_sound_effect(effect, owner, volume, priority, pan, audio::Category::sfx);
 }
 
 std::int32_t Sound_HitCache(SOUND_ASSET* asset) {
@@ -383,6 +394,16 @@ std::int32_t Sound_Effect(const SOUND_EFFECT* effect, std::int32_t owner) {
     return Sound_PlaySoundEffect(effect, owner, effect->volume, -1, 64);
 }
 
+std::int32_t Sound_VoiceEffect(const SOUND_EFFECT* effect, std::int32_t owner) {
+    assert_sound(effect != nullptr, 0x405, original_data::str_005D1CD0, original_data::str_005D1CCC);
+    return play_sound_effect(effect, owner, effect->volume, -1, 64, audio::Category::voice);
+}
+
+std::int32_t Sound_MusicEffect(const SOUND_EFFECT* effect, std::int32_t owner) {
+    assert_sound(effect != nullptr, 0x405, original_data::str_005D1CD0, original_data::str_005D1CCC);
+    return play_sound_effect(effect, owner, effect->volume, -1, 64, audio::Category::music);
+}
+
 std::int32_t Sound_GetReserved(RESERVED_VOICE* reserved) {
     assert_sound(reserved != nullptr, 0x426, original_data::str_005D1CF8, original_data::str_005D1CF4);
     *reserved = {-1, 0, nullptr, nullptr};
@@ -416,8 +437,8 @@ std::int32_t Sound_PlayReserved(const RESERVED_VOICE* reserved, const SOUND_EFFE
     if (audio::voice_playing(voices()[reserved->index].channel)) return 0;
     const auto slot = Sound_HitCache(effect->asset);
     if (slot == -1) return 0;
-    return Sound_StartCacheEffect(slot, &voices()[reserved->index], effect->volume, -1, -1,
-        effect->id, effect->loops, 64);
+    return start_cache_effect(slot, &voices()[reserved->index], effect->volume, -1, -1,
+        effect->id, effect->loops, 64, audio::Category::voice);
 }
 
 std::int32_t Sound_QueueReserved(RESERVED_VOICE* reserved, const SOUND_EFFECT* effect) {
@@ -446,8 +467,8 @@ std::int32_t Sound_UpdateReserved(RESERVED_VOICE* reserved) {
     const auto slot = Sound_HitCache(node->effect.asset);
     if (slot == -1) return 0;
     const auto& effect = node->effect;
-    const auto started = Sound_StartCacheEffect(slot, &voices()[reserved->index], effect.volume, -1, -1,
-        effect.id, effect.loops, 64);
+    const auto started = start_cache_effect(slot, &voices()[reserved->index], effect.volume, -1, -1,
+        effect.id, effect.loops, 64, audio::Category::voice);
     reserved->head = node->next;
     if (!reserved->head) reserved->tail = nullptr;
     dk_free(reinterpret_cast<void**>(&node));
@@ -461,6 +482,14 @@ void Sound_SetDigitalVolume(std::int32_t volume) {
 
 std::int32_t Sound_GetDigitalVolume() {
     return digital_on() ? audio::effects_volume() : 0;
+}
+
+void Sound_SetVoiceVolume(std::int32_t volume) {
+    if (digital_on()) audio::set_voice_volume(volume);
+}
+
+std::int32_t Sound_GetVoiceVolume() {
+    return digital_on() ? audio::voice_volume() : 0;
 }
 
 SoundDriver* Sound_GetDriver() {

@@ -10,6 +10,8 @@ namespace dk::audio {
 inline constexpr int voice_count = 32;
 inline constexpr std::size_t max_wave_bytes = 1024 * 1024;
 
+enum class Category : std::uint8_t { sfx = 0, voice = 1, music = 2 };
+
 // Game-thread API. The engine owns the voice selection and raw asset cache;
 // each channel retains its own decoded chunk until stopped or reaped.
 void set_asset_root(const std::filesystem::path& root);
@@ -21,11 +23,13 @@ std::uint32_t milliseconds() noexcept;
 
 // plays=0 repeats forever, plays=1 plays once.
 bool start_voice(int channel, const void* wav, std::size_t size,
-                 int plays, int volume, int pan);
+                 int plays, int volume, int pan, Category category = Category::sfx);
 bool voice_playing(int channel) noexcept;
 void stop_voice(int channel) noexcept;
 void set_effects_volume(int level) noexcept;
 int effects_volume() noexcept;
+void set_voice_volume(int level) noexcept;
+int voice_volume() noexcept;
 
 // Numbered slots, not a dense playlist. The highest ID is distinct from
 // the number of existing Ogg files. Missing explicit IDs never play another.

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <system_error>
@@ -29,6 +30,7 @@ struct Voice {
     MIX_Track* track{};
     MIX_Audio* audio{};
     int volume{max_level};
+    Category category{Category::sfx};
 };
 
 std::filesystem::path asset_root;
@@ -38,7 +40,7 @@ MIX_Mixer* mixer{};
 MIX_Track* music_track{};
 MIX_Audio* music{};
 bool audio_open{}, owns_subsystem{}, owns_mixer_library{};
-int effects_level = max_level, music_level = 64, device_rate{};
+int effects_level = max_level, voice_level = max_level, music_level = 64, device_rate{};
 unsigned highest_track{};
 char error_message[512]{};
 
@@ -57,9 +59,18 @@ bool fail(const char* message, const char* detail = "") noexcept {
 int level(int value) noexcept { return std::clamp(value, 0, max_level); }
 float gain(int value) noexcept { return static_cast<float>(level(value)) / static_cast<float>(max_level); }
 
+int category_level(Category category) noexcept {
+    switch (category) {
+    case Category::voice: return voice_level;
+    case Category::music: return music_level;
+    case Category::sfx:
+    default: return effects_level;
+    }
+}
+
 void update_channel(int channel) noexcept {
     const auto& voice = voices[channel];
-    if (voice.track) MIX_SetTrackGain(voice.track, gain(voice.volume) * gain(effects_level));
+    if (voice.track) MIX_SetTrackGain(voice.track, gain(voice.volume) * gain(category_level(voice.category)));
 }
 
 std::filesystem::path track_path(unsigned track) {
@@ -212,6 +223,7 @@ bool open(bool enable_music) {
         return false;
     }
     effects_level = max_level;
+    voice_level = max_level;
     set_music_volume(64);
     return true;
 }
@@ -246,7 +258,7 @@ const char* last_error() noexcept { return error_message; }
 const char* driver_name() noexcept { return audio_open ? SDL_GetCurrentAudioDriver() : nullptr; }
 std::uint32_t milliseconds() noexcept { return static_cast<std::uint32_t>(SDL_GetTicks()); }
 
-bool start_voice(int channel, const void* wav, std::size_t size, int plays, int volume, int pan) {
+bool start_voice(int channel, const void* wav, std::size_t size, int plays, int volume, int pan, Category category) {
     if (!audio_open || channel < 0 || channel >= voice_count || plays < 0)
         return fail("Invalid game audio voice or loop count");
     WavePcm pcm;
@@ -265,11 +277,14 @@ bool start_voice(int channel, const void* wav, std::size_t size, int plays, int 
     auto& voice = voices[channel];
     voice.audio = audio;
     voice.volume = level(volume);
+    voice.category = category;
     update_channel(channel);
     const int p = level(pan);
-    const int left = p <= 64 ? 255 : (127 - p) * 255 / 63;
-    const int right = p >= 64 ? 255 : p * 255 / 64;
-    const MIX_StereoGains gains{static_cast<float>(left) / 255.0f, static_cast<float>(right) / 255.0f};
+    // Equal-power stereo panning with natural cross-bleed (max ~88% / 12%) for headphones.
+    const float norm = p <= 64 ? static_cast<float>(p - 64) / 64.0f
+                               : static_cast<float>(p - 64) / 63.0f;
+    const float angle = (0.5f + 0.38f * norm) * 1.5707963267948966f;
+    const MIX_StereoGains gains{std::cos(angle), std::sin(angle)};
     if (!MIX_SetTrackAudio(voice.track, audio) || !MIX_SetTrackStereo(voice.track, &gains) ||
         !play_track(voice.track, plays == 0 ? -1 : plays - 1)) {
         fail("SDL_mixer start voice: ", SDL_GetError());
@@ -295,17 +310,29 @@ void stop_voice(int channel) noexcept {
     MIX_DestroyAudio(voice.audio);
     voice.audio = nullptr;
     voice.volume = max_level;
+    voice.category = Category::sfx;
 }
 
 void set_effects_volume(int value) noexcept {
     effects_level = level(value);
     if (audio_open) {
-        for (int channel = 0; channel < voice_count; ++channel) update_channel(channel);
+        for (int channel = 0; channel < voice_count; ++channel)
+            if (voices[channel].category == Category::sfx) update_channel(channel);
         MIX_SetTrackGain(movie.track, gain(effects_level));
     }
 }
 
 int effects_volume() noexcept { return effects_level; }
+
+void set_voice_volume(int value) noexcept {
+    voice_level = level(value);
+    if (audio_open) {
+        for (int channel = 0; channel < voice_count; ++channel)
+            if (voices[channel].category == Category::voice) update_channel(channel);
+    }
+}
+
+int voice_volume() noexcept { return voice_level; }
 
 unsigned last_track() noexcept { return highest_track; }
 bool has_track(unsigned track) noexcept { return track < tracks.size() && tracks[track]; }
@@ -371,7 +398,11 @@ void stop_music() noexcept {
 
 void set_music_volume(int value) noexcept {
     music_level = level(value);
-    if (audio_open) MIX_SetTrackGain(music_track, gain(music_level));
+    if (audio_open) {
+        MIX_SetTrackGain(music_track, gain(music_level));
+        for (int channel = 0; channel < voice_count; ++channel)
+            if (voices[channel].category == Category::music) update_channel(channel);
+    }
 }
 
 int music_volume() noexcept { return music_level; }

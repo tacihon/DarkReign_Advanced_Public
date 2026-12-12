@@ -2877,7 +2877,7 @@ void shellRun() {
         case 3:
             standalone_startup_stage("Main Menu dispatch");
             Tactics_SelectCampaignRules(Tactics_ExpansionEditionSelected());
-            Sound_Effect(main_music, -1);
+            Sound_MusicEffect(main_music, -1);
             window = dialog(original_data::str_0060EF00, shellProcMain);
             redwinPaletteRestoreTemp();
             break;
@@ -2932,7 +2932,7 @@ void shellRun() {
             } else {
                 window = dialog(original_data::str_0060EEF8, shellProcDelay, 33, 1);
             }
-            Sound_Effect(campaign_music, -1);
+            Sound_MusicEffect(campaign_music, -1);
             break;
         }
         case 8:
@@ -2993,7 +2993,7 @@ void shellRun() {
             }
             shell_progress.previous_mission = shell_progress.previous_campaign = 0;
             window = dialog(expansion ? original_data::str_0060F00C : original_data::str_0060EF40, shellProcDelay, expansion ? 17 : 25, expansion ? 0 : 1);
-            Sound_Effect(campaign_music, -1);
+            Sound_MusicEffect(campaign_music, -1);
             break;
         }
         case 19: case 20: {
@@ -3013,7 +3013,7 @@ void shellRun() {
             credits_mode = shell_progress.screen_current != 37;
             break;
         case 23:
-            Sound_Effect(main_music, -1);
+            Sound_MusicEffect(main_music, -1);
             window = dialog(original_data::str_0060EF2C, shellProcStats);
             break;
         case 25: case 26: case 27: case 28: case 29: case 30: {

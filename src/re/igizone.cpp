@@ -11,7 +11,7 @@
 namespace dk {
 namespace {
 
-constexpr unsigned zone_capacity = 98;
+constexpr unsigned zone_capacity = 99;
 static_assert(sizeof(igi_zones()) == zone_capacity * sizeof(IGI_ZONE));
 
 IGI_ZONE* active_head_storage{};

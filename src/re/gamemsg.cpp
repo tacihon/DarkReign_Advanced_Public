@@ -425,7 +425,7 @@ int GameMsg_TriggerGameMsg(GAME_MSG* msg, const char* override_text, int x, int 
             triggered = true;
             break;
         case 1:
-            ::dk::Sound_Effect(&node->effect, -1);
+            ::dk::Sound_VoiceEffect(&node->effect, -1);
             triggered = true;
             break;
         case 2:

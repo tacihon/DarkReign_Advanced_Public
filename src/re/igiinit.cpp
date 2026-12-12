@@ -54,6 +54,7 @@ void save_user_settings() {
     if (Sound_DigitalOn()) {
         ::dk::tactics_settings.digital_volume = static_cast<unsigned>(Sound_GetDigitalVolume());
         adv::SetInt("Sound", "EffectsVolume", Sound_GetDigitalVolume());
+        adv::SetInt("Sound", "VoiceVolume", Sound_GetVoiceVolume());
     }
     if (Sound_RedbookOn()) adv::SetInt("Sound", "MusicVolume", Sound_GetCdVolume());
     adv::Save();

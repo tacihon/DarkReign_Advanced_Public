@@ -21,14 +21,7 @@ Future goals:
 - Higher-quality art and video
 - A single settings collection for display, controls and game options
 
-## Upstream
 
-This repository is a fork of **[DragDay7/DarkReign](https://github.com/DragDay7/DarkReign)**. All of the work reconstructing the original v1.4 engine in C++ / SDL2 / OpenGL comes from DragDay7's project.
-
-This fork has since moved the Windows build to **SDL3 / SDL3_mixer** and an **OpenGL 3.3 core** presenter.
-
-- Preserving the original v1.4 experience faithfully is the role of DragDay7's repository; this repository adds improvements on top of it.
-- Changes that also help the original project, such as bug fixes and compatibility work, are contributed back to DragDay7's repository separately.
 
 ## Build and play (Windows)
 

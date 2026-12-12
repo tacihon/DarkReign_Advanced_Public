@@ -13,6 +13,7 @@
 
 #include <charconv>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #ifdef DARKREIGN_PORTMASTER
 #include <algorithm>
@@ -149,6 +150,8 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
     X(PFNGLFENCESYNCPROC, glFenceSync) \
     X(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync) \
     X(PFNGLDELETESYNCPROC, glDeleteSync) \
+    X(PFNGLDEBUGMESSAGECALLBACKPROC, glDebugMessageCallback) \
+    X(PFNGLDEBUGMESSAGECONTROLPROC, glDebugMessageControl) \
     X(PFNGLCREATETEXTURESPROC, glCreateTextures) \
     X(PFNGLTEXTURESTORAGE2DPROC, glTextureStorage2D) \
     X(PFNGLTEXTURESUBIMAGE2DPROC, glTextureSubImage2D) \
@@ -218,6 +221,47 @@ void SetSampling(const DesktopFunctions& api, GLuint texture, GLint filter) {
     api.glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, filter);
     api.glTextureParameteri(texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     api.glTextureParameteri(texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+bool IsGlDebugEnabled() noexcept {
+#ifndef NDEBUG
+    return true;
+#else
+    const char* env = std::getenv("DARKREIGN_GL_DEBUG");
+    return env && env[0] == '1' && env[1] == '\0';
+#endif
+}
+
+const char* DebugSeverityName(GLenum severity) noexcept {
+    switch (severity) {
+    case GL_DEBUG_SEVERITY_HIGH: return "HIGH";
+    case GL_DEBUG_SEVERITY_MEDIUM: return "MEDIUM";
+    case GL_DEBUG_SEVERITY_LOW: return "LOW";
+    default: return "NOTE";
+    }
+}
+
+const char* DebugTypeName(GLenum type) noexcept {
+    switch (type) {
+    case GL_DEBUG_TYPE_ERROR: return "ERROR";
+    case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR: return "DEPRECATED";
+    case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR: return "UNDEFINED";
+    case GL_DEBUG_TYPE_PORTABILITY: return "PORTABILITY";
+    case GL_DEBUG_TYPE_PERFORMANCE: return "PERF";
+    default: return "OTHER";
+    }
+}
+
+void APIENTRY OnGlDebugMessage(GLenum, GLenum type, GLuint id, GLenum severity, GLsizei length,
+                               const GLchar* message, const void*) {
+    char line[1024]{};
+    const int msg_len = length > 0 ? length : static_cast<int>(std::strlen(message ? message : ""));
+    std::snprintf(line, sizeof(line), "[OpenGL 4.5 %s/%s #%u] %.*s\n",
+                  DebugSeverityName(severity), DebugTypeName(type), id, msg_len, message ? message : "");
+    std::fputs(line, stderr);
+#ifdef _WIN32
+    OutputDebugStringA(line);
+#endif
 }
 
 } // namespace
@@ -342,7 +386,8 @@ const char* DesktopPaletteShaderSource() noexcept {
 }
 
 bool Presenter::RequestAttributes(std::string& error) {
-    constexpr struct {
+    const int context_flags = IsGlDebugEnabled() ? SDL_GL_CONTEXT_DEBUG_FLAG : 0;
+    const struct {
         SDL_GLAttr attribute;
         int value;
         const char* name;
@@ -350,7 +395,7 @@ bool Presenter::RequestAttributes(std::string& error) {
         {SDL_GL_CONTEXT_MAJOR_VERSION, 4, "major version"},
         {SDL_GL_CONTEXT_MINOR_VERSION, 5, "minor version"},
         {SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "profile"},
-        {SDL_GL_CONTEXT_FLAGS, 0, "context flags"},
+        {SDL_GL_CONTEXT_FLAGS, context_flags, "context flags"},
         {SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0, "context sharing"},
         {SDL_GL_RED_SIZE, 8, "red bits"},
         {SDL_GL_GREEN_SIZE, 8, "green bits"},
@@ -441,6 +486,16 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     if (!api.name) { error = "Missing OpenGL 4.5 entry point " #name; return fail(); }
     DK_DESKTOP_GL_FUNCTIONS(LOAD)
 #undef LOAD
+
+    GLint context_flags{};
+    glGetIntegerv(GL_CONTEXT_FLAGS, &context_flags);
+    debug_enabled_ = IsGlDebugEnabled() || (context_flags & GL_CONTEXT_FLAG_DEBUG_BIT) != 0;
+    if (debug_enabled_) {
+        glEnable(GL_DEBUG_OUTPUT);
+        glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+        api.glDebugMessageCallback(OnGlDebugMessage, nullptr);
+        api.glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
+    }
 
     program_ = LinkDesktopProgram(api, DesktopFragmentShaderSource(), error);
     if (!program_) return fail();
@@ -539,6 +594,7 @@ void Presenter::Close() {
     upload_slot_index_ = 0;
     upload_fences_.fill(nullptr);
     upload_ring_disabled_ = false;
+    debug_enabled_ = false;
     width_ = height_ = 0;
     context_ = nullptr;
     window_ = nullptr;
@@ -734,6 +790,7 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, st
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     // Leave the frame texture bound on unit 0: readers of the last upload expect it.
     api.glBindTextureUnit(0, texture_);
+    if (!error && !debug_enabled_) return true;
     const auto code = glGetError();
     if (code == GL_NO_ERROR) return true;
     if (error) *error = "frame upload/draw: " + GlError(code);

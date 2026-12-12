@@ -109,6 +109,7 @@ private:
     std::size_t upload_slot_index_ = 0;
     std::array<void*, kUploadRingSlots> upload_fences_{};
     bool upload_ring_disabled_ = false;
+    bool debug_enabled_ = false;
     int default_framebuffer_ = 0;
     int final_size_location_ = -1;
     int final_mode_location_ = -1;

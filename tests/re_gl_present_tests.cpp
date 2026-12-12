@@ -54,7 +54,7 @@ bool Readback() {
     const Window window{Presenter::CreateGlWindow("Dark Reign GL readback", 116, 101, SDL_WINDOW_HIDDEN, error)};
     Context context;
     if (!window.handle || !context.Open(window.handle, info, error)) {
-        std::fprintf(stderr, "BLOCKED: desktop OpenGL 3.3 core window/context required: %s\n", error.c_str());
+        std::fprintf(stderr, "BLOCKED: desktop OpenGL 4.5 core window/context required: %s\n", error.c_str());
         return false;
     }
     std::puts(info.c_str());
@@ -62,7 +62,7 @@ bool Readback() {
     glGetIntegerv(GL_MAJOR_VERSION, &major);
     glGetIntegerv(GL_MINOR_VERSION, &minor);
     glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
-    REQUIRE((major > 3 || (major == 3 && minor >= 3)) && (profile & GL_CONTEXT_CORE_PROFILE_BIT));
+    REQUIRE((major > 4 || (major == 4 && minor >= 5)) && (profile & GL_CONTEXT_CORE_PROFILE_BIT));
     const auto original_context = SDL_GL_GetCurrentContext();
     int w{}, h{};
     SDL_GetWindowSizeInPixels(window.handle, &w, &h);
@@ -105,7 +105,7 @@ bool Readback() {
 }
 
 bool Refusal() {
-    // A context below 3.3 must be refused at creation, before any drawing.
+    // A context below 4.5 must be refused at creation, before any drawing.
     std::string info, error;
     const Window window{SDL_CreateWindow("Dark Reign GL refusal", 64, 64, SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL)};
     REQUIRE(window.handle);
@@ -115,10 +115,10 @@ bool Refusal() {
     Context context;
     const bool opened = context.Open(window.handle, info, error);
     // Drivers may hand back a newer compatibility context for a 2.1 request.
-    // The presenter then works; otherwise it must report the 3.3 requirement.
+    // The presenter then works; otherwise it must report the 4.5 requirement.
     if (!opened) {
         REQUIRE(!context.HasFrame() && !SDL_GL_GetCurrentContext() && info.empty());
-        REQUIRE(error.find("3.3") != std::string::npos);
+        REQUIRE(error.find("4.5") != std::string::npos);
     }
     std::printf("Legacy request: %s\n", opened ? info.c_str() : error.c_str());
     return true;

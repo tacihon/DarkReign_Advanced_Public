@@ -82,7 +82,7 @@ bool IsDesktopVersionSupported(const char* version) noexcept {
         if (third.ec != std::errc{} || release < 0) return false;
         suffix = third.ptr;
     }
-    return (suffix == end || *suffix == ' ') && (major > 3 || (major == 3 && minor >= 3));
+    return (suffix == end || *suffix == ' ') && (major > 4 || (major == 4 && minor >= 5));
 }
 
 Viewport FitViewport(int frame_w, int frame_h, int drawable_w, int drawable_h) noexcept {
@@ -120,27 +120,37 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
 #endif
 
 #ifndef DARKREIGN_PORTMASTER
-// Desktop OpenGL 3.3 core presenter. GL 1.1 entry points come from the system
-// library; everything newer is resolved through SDL once the context exists.
+// Desktop OpenGL 4.5 core presenter (DSA). GL 1.1 entry points come from the
+// system library; everything newer is resolved through SDL once the context exists.
 #define DK_DESKTOP_GL_FUNCTIONS(X) \
     X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLCREATESHADERPROC, glCreateShader) \
     X(PFNGLSHADERSOURCEPROC, glShaderSource) X(PFNGLCOMPILESHADERPROC, glCompileShader) \
     X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) \
     X(PFNGLCREATEPROGRAMPROC, glCreateProgram) X(PFNGLATTACHSHADERPROC, glAttachShader) \
-    X(PFNGLBINDATTRIBLOCATIONPROC, glBindAttribLocation) X(PFNGLLINKPROGRAMPROC, glLinkProgram) \
+    X(PFNGLLINKPROGRAMPROC, glLinkProgram) \
     X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) \
     X(PFNGLDELETESHADERPROC, glDeleteShader) X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) \
     X(PFNGLUSEPROGRAMPROC, glUseProgram) X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
-    X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f) \
-    X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) \
+    X(PFNGLPROGRAMUNIFORM1IPROC, glProgramUniform1i) \
+    X(PFNGLPROGRAMUNIFORM2FPROC, glProgramUniform2f) \
+    X(PFNGLPROGRAMUNIFORM4FPROC, glProgramUniform4f) \
+    X(PFNGLCREATEVERTEXARRAYSPROC, glCreateVertexArrays) \
     X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) \
-    X(PFNGLGENBUFFERSPROC, glGenBuffers) X(PFNGLBINDBUFFERPROC, glBindBuffer) \
-    X(PFNGLBUFFERDATAPROC, glBufferData) X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
-    X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
-    X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer) \
-    X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers) X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) \
-    X(PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D) \
-    X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus) \
+    X(PFNGLVERTEXARRAYVERTEXBUFFERPROC, glVertexArrayVertexBuffer) \
+    X(PFNGLVERTEXARRAYATTRIBFORMATPROC, glVertexArrayAttribFormat) \
+    X(PFNGLVERTEXARRAYATTRIBBINDINGPROC, glVertexArrayAttribBinding) \
+    X(PFNGLENABLEVERTEXARRAYATTRIBPROC, glEnableVertexArrayAttrib) \
+    X(PFNGLCREATEBUFFERSPROC, glCreateBuffers) \
+    X(PFNGLNAMEDBUFFERSTORAGEPROC, glNamedBufferStorage) X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
+    X(PFNGLCREATETEXTURESPROC, glCreateTextures) \
+    X(PFNGLTEXTURESTORAGE2DPROC, glTextureStorage2D) \
+    X(PFNGLTEXTURESUBIMAGE2DPROC, glTextureSubImage2D) \
+    X(PFNGLTEXTUREPARAMETERIPROC, glTextureParameteri) \
+    X(PFNGLBINDTEXTUREUNITPROC, glBindTextureUnit) \
+    X(PFNGLCREATEFRAMEBUFFERSPROC, glCreateFramebuffers) \
+    X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) \
+    X(PFNGLNAMEDFRAMEBUFFERTEXTUREPROC, glNamedFramebufferTexture) \
+    X(PFNGLCHECKNAMEDFRAMEBUFFERSTATUSPROC, glCheckNamedFramebufferStatus) \
     X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)
 
 struct DesktopFunctions {
@@ -167,7 +177,7 @@ GLuint CompileDesktopShader(const DesktopFunctions& api, GLenum kind, const char
     if (good) return shader;
     char log[1024]{};
     api.glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
-    error = std::string("GLSL 330 shader compilation failed: ") + log;
+    error = std::string("GLSL 450 shader compilation failed: ") + log;
     api.glDeleteShader(shader);
     return 0;
 }
@@ -183,8 +193,6 @@ GLuint LinkDesktopProgram(const DesktopFunctions& api, const char* fragment_sour
     const auto program = api.glCreateProgram();
     api.glAttachShader(program, vertex);
     api.glAttachShader(program, fragment);
-    api.glBindAttribLocation(program, kPositionAttribute, "a_position");
-    api.glBindAttribLocation(program, kUvAttribute, "a_uv");
     api.glLinkProgram(program);
     api.glDeleteShader(vertex);
     api.glDeleteShader(fragment);
@@ -193,25 +201,25 @@ GLuint LinkDesktopProgram(const DesktopFunctions& api, const char* fragment_sour
     if (linked) return program;
     char log[1024]{};
     api.glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-    error = std::string("GLSL 330 program link failed: ") + log;
+    error = std::string("GLSL 450 program link failed: ") + log;
     api.glDeleteProgram(program);
     return 0;
 }
 
-void SetSampling(GLint filter) {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+void SetSampling(const DesktopFunctions& api, GLuint texture, GLint filter) {
+    api.glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, filter);
+    api.glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, filter);
+    api.glTextureParameteri(texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    api.glTextureParameteri(texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
 } // namespace
 
 const char* DesktopVertexShaderSource() noexcept {
-    return "#version 330 core\n"
+    return "#version 450 core\n"
            "layout(location = 0) in vec2 a_position;\n"
            "layout(location = 1) in vec2 a_uv;\n"
-           "out vec2 v_uv;\n"
+           "layout(location = 0) out vec2 v_uv;\n"
            "void main() {\n"
            "    v_uv = a_uv;\n"
            "    gl_Position = vec4(a_position, 0.0, 1.0);\n"
@@ -222,14 +230,14 @@ const char* DesktopVertexShaderSource() noexcept {
 // smooth, or the xBR result); 1 is Catmull-Rom and 2 Lanczos-2, 16 taps each.
 // The colour adjustment runs last: gamma, contrast, saturation, brightness.
 const char* DesktopFragmentShaderSource() noexcept {
-    return "#version 330 core\n"
-           "in vec2 v_uv;\n"
-           "uniform sampler2D u_frame;\n"
+    return "#version 450 core\n"
+           "layout(location = 0) in vec2 v_uv;\n"
+           "layout(binding = 0) uniform sampler2D u_frame;\n"
            "uniform vec2 u_size;\n"
            "uniform int u_mode;\n"
            "uniform vec4 u_grade;\n"
            "uniform int u_grade_on;\n"
-           "out vec4 o_color;\n"
+           "layout(location = 0) out vec4 o_color;\n"
            "vec3 tx(vec2 p) { return texture(u_frame, (p + 0.5) / u_size).rgb; }\n"
            "float lz(float x) {\n"
            "    x = abs(x);\n"
@@ -282,10 +290,10 @@ const char* DesktopFragmentShaderSource() noexcept {
 // pixel is a quarter of a source pixel, blended half way towards a neighbour
 // where the edge rule finds a diagonal line. Output row 0 is source row 0.
 const char* DesktopXbrShaderSource() noexcept {
-    return "#version 330 core\n"
-           "uniform sampler2D u_frame;\n"
+    return "#version 450 core\n"
+           "layout(binding = 0) uniform sampler2D u_frame;\n"
            "uniform vec2 u_size;\n"
-           "out vec4 o_color;\n"
+           "layout(location = 0) out vec4 o_color;\n"
            "vec2 P;\n"
            "vec2 D;\n"
            "vec3 px(float x, float y) { return texture(u_frame, (P + vec2(x, y) * D + 0.5) / u_size).rgb; }\n"
@@ -319,8 +327,8 @@ bool Presenter::RequestAttributes(std::string& error) {
         int value;
         const char* name;
     } attributes[] = {
-        {SDL_GL_CONTEXT_MAJOR_VERSION, 3, "major version"},
-        {SDL_GL_CONTEXT_MINOR_VERSION, 3, "minor version"},
+        {SDL_GL_CONTEXT_MAJOR_VERSION, 4, "major version"},
+        {SDL_GL_CONTEXT_MINOR_VERSION, 5, "minor version"},
         {SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "profile"},
         {SDL_GL_CONTEXT_FLAGS, 0, "context flags"},
         {SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0, "context sharing"},
@@ -378,7 +386,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     if (context_) Close();
     context_ = SDL_GL_CreateContext(window);
     if (!context_) {
-        error = std::string("SDL_GL_CreateContext (OpenGL 3.3 core): ") + SDL_GetError();
+        error = std::string("SDL_GL_CreateContext (OpenGL 4.5 core): ") + SDL_GetError();
         return false;
     }
     window_ = window;
@@ -396,9 +404,9 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     glGetIntegerv(GL_MAJOR_VERSION, &major);
     glGetIntegerv(GL_MINOR_VERSION, &minor);
     glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
-    if (glGetError() != GL_NO_ERROR || major < 3 || (major == 3 && minor < 3) ||
+    if (glGetError() != GL_NO_ERROR || major < 4 || (major == 4 && minor < 5) ||
         !IsDesktopVersionSupported(version.c_str())) {
-        error = "GL_VERSION=" + version + ": desktop OpenGL 3.3 or later is required";
+        error = "GL_VERSION=" + version + ": desktop OpenGL 4.5 or later is required";
         return fail();
     }
 
@@ -410,14 +418,12 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     auto& api = *gl_;
 #define LOAD(type, name)                                                              \
     api.name = reinterpret_cast<type>(SDL_GL_GetProcAddress(#name));                  \
-    if (!api.name) { error = "Missing OpenGL 3.3 entry point " #name; return fail(); }
+    if (!api.name) { error = "Missing OpenGL 4.5 entry point " #name; return fail(); }
     DK_DESKTOP_GL_FUNCTIONS(LOAD)
 #undef LOAD
 
     program_ = LinkDesktopProgram(api, DesktopFragmentShaderSource(), error);
     if (!program_) return fail();
-    api.glUseProgram(program_);
-    api.glUniform1i(api.glGetUniformLocation(program_, "u_frame"), 0);
     final_size_location_ = api.glGetUniformLocation(program_, "u_size");
     final_mode_location_ = api.glGetUniformLocation(program_, "u_mode");
     final_grade_location_ = api.glGetUniformLocation(program_, "u_grade");
@@ -426,8 +432,6 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     std::string xbr_error;
     xbr_program_ = LinkDesktopProgram(api, DesktopXbrShaderSource(), xbr_error);
     if (xbr_program_) {
-        api.glUseProgram(xbr_program_);
-        api.glUniform1i(api.glGetUniformLocation(xbr_program_, "u_frame"), 0);
         xbr_size_location_ = api.glGetUniformLocation(xbr_program_, "u_size");
     }
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &default_framebuffer_);
@@ -439,17 +443,18 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
         1.0f, 1.0f, 1.0f, 0.0f,
         1.0f, -1.0f, 1.0f, 1.0f,
     };
-    api.glGenVertexArrays(1, &vertex_array_);
-    api.glBindVertexArray(vertex_array_);
-    api.glGenBuffers(1, &vertex_buffer_);
-    api.glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
-    api.glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    api.glCreateVertexArrays(1, &vertex_array_);
+    api.glCreateBuffers(1, &vertex_buffer_);
+    api.glNamedBufferStorage(vertex_buffer_, sizeof(quad), quad, 0);
     constexpr GLsizei stride = 4 * sizeof(GLfloat);
-    api.glEnableVertexAttribArray(kPositionAttribute);
-    api.glVertexAttribPointer(kPositionAttribute, 2, GL_FLOAT, GL_FALSE, stride, nullptr);
-    api.glEnableVertexAttribArray(kUvAttribute);
-    api.glVertexAttribPointer(kUvAttribute, 2, GL_FLOAT, GL_FALSE, stride,
-                              reinterpret_cast<const void*>(2 * sizeof(GLfloat)));
+    api.glVertexArrayVertexBuffer(vertex_array_, 0, vertex_buffer_, 0, stride);
+    api.glEnableVertexArrayAttrib(vertex_array_, kPositionAttribute);
+    api.glVertexArrayAttribFormat(vertex_array_, kPositionAttribute, 2, GL_FLOAT, GL_FALSE, 0);
+    api.glVertexArrayAttribBinding(vertex_array_, kPositionAttribute, 0);
+    api.glEnableVertexArrayAttrib(vertex_array_, kUvAttribute);
+    api.glVertexArrayAttribFormat(vertex_array_, kUvAttribute, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(GLfloat));
+    api.glVertexArrayAttribBinding(vertex_array_, kUvAttribute, 0);
+    api.glBindVertexArray(vertex_array_);
     api.glUseProgram(program_);
     api.glActiveTexture(GL_TEXTURE0);
     glDisable(GL_BLEND);
@@ -465,7 +470,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE, &blue);
     if (const auto code = glGetError(); code != GL_NO_ERROR || !double_buffered ||
         red < 8 || green < 8 || blue < 8) {
-        error = "GL_VERSION=" + version + ": double-buffered RGB8 OpenGL 3.3 setup failed";
+        error = "GL_VERSION=" + version + ": double-buffered RGB8 OpenGL 4.5 setup failed";
         if (code != GL_NO_ERROR) error += " (" + GlError(code) + ")";
         return fail();
     }
@@ -524,12 +529,11 @@ bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& e
     if (active_filter_ == Filter::xbr && (!xbr_program_ || width * 2 > max_size || height * 2 > max_size))
         active_filter_ = Filter::linear;
 
-    gl_->glActiveTexture(GL_TEXTURE0);
-    glGenTextures(1, &texture_);
-    glBindTexture(GL_TEXTURE_2D, texture_);
-    SetSampling(active_filter_ == Filter::linear ? GL_LINEAR : GL_NEAREST);
+    auto& api = *gl_;
+    api.glCreateTextures(GL_TEXTURE_2D, 1, &texture_);
+    SetSampling(api, texture_, active_filter_ == Filter::linear ? GL_LINEAR : GL_NEAREST);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, nullptr);
+    api.glTextureStorage2D(texture_, 1, GL_RGBA8, width, height);
     auto code = glGetError();
     if (!texture_ || code != GL_NO_ERROR) {
         error = "GL_RGBA8 frame texture setup failed";
@@ -541,27 +545,25 @@ bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& e
     if (active_filter_ == Filter::xbr) {
         // The xBR pass renders the frame at twice its size into this texture,
         // which the final pass then scales smoothly into the window.
-        glGenTextures(1, &xbr_texture_);
-        glBindTexture(GL_TEXTURE_2D, xbr_texture_);
-        SetSampling(GL_LINEAR);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width * 2, height * 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        gl_->glGenFramebuffers(1, &xbr_framebuffer_);
-        gl_->glBindFramebuffer(GL_FRAMEBUFFER, xbr_framebuffer_);
-        gl_->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, xbr_texture_, 0);
-        const bool complete = gl_->glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        gl_->glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+        api.glCreateTextures(GL_TEXTURE_2D, 1, &xbr_texture_);
+        SetSampling(api, xbr_texture_, GL_LINEAR);
+        api.glTextureStorage2D(xbr_texture_, 1, GL_RGBA8, width * 2, height * 2);
+        api.glCreateFramebuffers(1, &xbr_framebuffer_);
+        api.glNamedFramebufferTexture(xbr_framebuffer_, GL_COLOR_ATTACHMENT0, xbr_texture_, 0);
+        const bool complete =
+            api.glCheckNamedFramebufferStatus(xbr_framebuffer_, GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         code = glGetError();
         if (!complete || code != GL_NO_ERROR) {
             // Keep the frame and scale it smoothly instead.
-            gl_->glDeleteFramebuffers(1, &xbr_framebuffer_);
+            api.glDeleteFramebuffers(1, &xbr_framebuffer_);
             glDeleteTextures(1, &xbr_texture_);
             xbr_framebuffer_ = xbr_texture_ = 0;
             active_filter_ = Filter::linear;
-            glBindTexture(GL_TEXTURE_2D, texture_);
-            SetSampling(GL_LINEAR);
+            SetSampling(api, texture_, GL_LINEAR);
+            while (glGetError() != GL_NO_ERROR) {}
         }
-        glBindTexture(GL_TEXTURE_2D, texture_);
     }
+    api.glBindTextureUnit(0, texture_);
     width_ = width;
     height_ = height;
     return true;
@@ -587,19 +589,18 @@ bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_
     const auto w = static_cast<GLfloat>(width_);
     const auto h = static_cast<GLfloat>(height_);
     api.glBindVertexArray(vertex_array_);
-    api.glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture_);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width_, height_, GL_BGRA, GL_UNSIGNED_BYTE, argb);
+    api.glTextureSubImage2D(texture_, 0, 0, 0, width_, height_, GL_BGRA, GL_UNSIGNED_BYTE, argb);
+    api.glBindTextureUnit(0, texture_);
 
     int mode = 0;
     if (active_filter_ == Filter::xbr) {
         api.glUseProgram(xbr_program_);
-        api.glUniform2f(xbr_size_location_, w, h);
+        api.glProgramUniform2f(xbr_program_, xbr_size_location_, w, h);
         api.glBindFramebuffer(GL_FRAMEBUFFER, xbr_framebuffer_);
         glViewport(0, 0, width_ * 2, height_ * 2);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
         api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
-        glBindTexture(GL_TEXTURE_2D, xbr_texture_);
+        api.glBindTextureUnit(0, xbr_texture_);
     } else if (active_filter_ == Filter::catmull_rom) {
         mode = 1;
     } else if (active_filter_ == Filter::lanczos) {
@@ -607,19 +608,19 @@ bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_
     }
 
     api.glUseProgram(program_);
-    api.glUniform1i(final_mode_location_, mode);
-    api.glUniform2f(final_size_location_, w, h);
+    api.glProgramUniform1i(program_, final_mode_location_, mode);
+    api.glProgramUniform2f(program_, final_size_location_, w, h);
     const auto& o = has_options_ ? options_ : PresentOptions{};
     const bool grade = o.contrast != 1.0f || o.saturation != 1.0f || o.brightness != 1.0f || o.gamma != 1.0f;
-    api.glUniform1i(final_grade_on_location_, grade ? 1 : 0);
-    api.glUniform4f(final_grade_location_, o.contrast, o.saturation, o.brightness,
-                    o.gamma > 0.0f ? 1.0f / o.gamma : 1.0f);
+    api.glProgramUniform1i(program_, final_grade_on_location_, grade ? 1 : 0);
+    api.glProgramUniform4f(program_, final_grade_location_, o.contrast, o.saturation, o.brightness,
+                           o.gamma > 0.0f ? 1.0f / o.gamma : 1.0f);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glViewport(viewport.x, drawable_height - viewport.y - viewport.h, viewport.w, viewport.h);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    // Leave the frame texture bound: readers of the last upload expect it.
-    glBindTexture(GL_TEXTURE_2D, texture_);
+    // Leave the frame texture bound on unit 0: readers of the last upload expect it.
+    api.glBindTextureUnit(0, texture_);
     const auto code = glGetError();
     if (code == GL_NO_ERROR) return true;
     if (error) *error = "frame upload/draw: " + GlError(code);

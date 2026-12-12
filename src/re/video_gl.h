@@ -45,7 +45,7 @@ struct GlesFunctions;
 const char* GlesVertexShaderSource() noexcept;
 const char* GlesFragmentShaderSource() noexcept;
 #else
-// Desktop OpenGL 3.3 core (Windows).
+// Desktop OpenGL 4.5 core (Windows/Linux).
 struct DesktopFunctions;
 const char* DesktopVertexShaderSource() noexcept;
 const char* DesktopFragmentShaderSource() noexcept;

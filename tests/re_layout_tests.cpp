@@ -331,10 +331,11 @@ int main() {
 
     {
         using dk::video_gl::IsDesktopVersionSupported;
-        for (const auto* version : {"3.3", "3.3 vendor", "3.3.0 Vendor", "4.6.0 Compatibility Profile Context"})
+        for (const auto* version : {"4.5", "4.5 vendor", "4.5.0 Vendor", "4.6.0 Compatibility Profile Context", "5.0"})
             CHECK(IsDesktopVersionSupported(version));
         for (const auto* version : {"1.1", "2.0", "OpenGL ES 3.2 Vendor", "OpenGL ES-CM 1.1", "",
-                                    "2.1", "2.1 vendor", "3.2", "3.1 Mesa", "vendor 3.3", "3", "3.", "3.x"})
+                                    "2.1", "2.1 vendor", "3.2", "3.3", "3.3 vendor", "4.4", "4.4 Mesa",
+                                    "vendor 4.5", "4", "4.", "4.x"})
             CHECK(!IsDesktopVersionSupported(version));
         CHECK(!IsDesktopVersionSupported(nullptr));
     }

@@ -55,7 +55,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
     dk::sdl_video::Config video_config{};
     const auto video_options = dk::sdl_video::ConsumeOptions(legacy_command, video_config);
     if (video_options == dk::sdl_video::OptionsResult::RetiredSoftwareRenderer) {
-        constexpr auto error = "Remove --software-renderer; desktop OpenGL 3.3 or later is required";
+        constexpr auto error = "Remove --software-renderer; desktop OpenGL 4.5 or later is required";
         dk::standalone_startup_stage(error);
         MessageBoxA(nullptr, error, "Dark Reign", MB_OK | MB_ICONERROR);
         return 1;
@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
 #ifdef DARKREIGN_PORTMASTER
         std::fputs("Remove --software-renderer; PortMaster requires OpenGL ES 2.0.\n", stderr);
 #else
-        std::fputs("Remove --software-renderer; desktop OpenGL 3.3 or later is required.\n", stderr);
+        std::fputs("Remove --software-renderer; desktop OpenGL 4.5 or later is required.\n", stderr);
 #endif
         SDL_Quit();
         return 1;

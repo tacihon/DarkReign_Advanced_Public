@@ -691,6 +691,7 @@ video_gl::PresentOptions present_options() {
     options.saturation = static_cast<float>(adv::GetInt("Display", "Saturation", 100, 0, 200)) / 100.0f;
     options.brightness = static_cast<float>(adv::GetInt("Display", "Brightness", 100, 50, 200)) / 100.0f;
     options.gamma = static_cast<float>(adv::GetInt("Display", "Gamma", 100, 50, 200)) / 100.0f;
+    options.sharpen = static_cast<float>(adv::GetInt("Display", "Sharpen", 35, 0, 100)) / 100.0f;
     return options;
 }
 #endif

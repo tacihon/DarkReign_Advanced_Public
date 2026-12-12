@@ -30,6 +30,8 @@ struct PresentOptions {
     float saturation = 1.0f;
     float brightness = 1.0f;
     float gamma = 1.0f;
+    // Contrast Adaptive Sharpening (CAS) strength: 0.0 = off, 1.0 = max.
+    float sharpen = 0.0f;
 };
 
 bool IsDesktopVersionSupported(const char* version) noexcept;
@@ -120,6 +122,7 @@ private:
     int final_mode_location_ = -1;
     int final_grade_location_ = -1;
     int final_grade_on_location_ = -1;
+    int final_sharpen_location_ = -1;
     int xbr_size_location_ = -1;
     Filter active_filter_ = Filter::nearest;
     void ReleaseUploadRing();

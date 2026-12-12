@@ -133,6 +133,7 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
     X(PFNGLDELETESHADERPROC, glDeleteShader) X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) \
     X(PFNGLUSEPROGRAMPROC, glUseProgram) X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
     X(PFNGLPROGRAMUNIFORM1IPROC, glProgramUniform1i) \
+    X(PFNGLPROGRAMUNIFORM1FPROC, glProgramUniform1f) \
     X(PFNGLPROGRAMUNIFORM2FPROC, glProgramUniform2f) \
     X(PFNGLPROGRAMUNIFORM4FPROC, glProgramUniform4f) \
     X(PFNGLCREATEVERTEXARRAYSPROC, glCreateVertexArrays) \
@@ -288,6 +289,7 @@ const char* DesktopFragmentShaderSource() noexcept {
            "uniform int u_mode;\n"
            "uniform vec4 u_grade;\n"
            "uniform int u_grade_on;\n"
+           "uniform float u_sharpen;\n"
            "layout(location = 0) out vec4 o_color;\n"
            "vec3 tx(vec2 p) { return texture(u_frame, (p + 0.5) / u_size).rgb; }\n"
            "float lz(float x) {\n"
@@ -325,6 +327,19 @@ const char* DesktopFragmentShaderSource() noexcept {
            "            c += r * wy[j];\n"
            "        }\n"
            "        c = clamp(c, 0.0, 1.0);\n"
+           "    }\n"
+           "    if (u_sharpen > 0.0) {\n"
+           "        vec2 s = 1.0 / u_size;\n"
+           "        vec3 b = texture(u_frame, v_uv + vec2(0.0, -s.y)).rgb;\n"
+           "        vec3 d = texture(u_frame, v_uv + vec2(-s.x, 0.0)).rgb;\n"
+           "        vec3 f = texture(u_frame, v_uv + vec2(s.x, 0.0)).rgb;\n"
+           "        vec3 h = texture(u_frame, v_uv + vec2(0.0, s.y)).rgb;\n"
+           "        vec3 mn = min(min(min(d, c), min(f, b)), h);\n"
+           "        vec3 mx = max(max(max(d, c), max(f, b)), h);\n"
+           "        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));\n"
+           "        float peak = -1.0 / mix(8.0, 5.0, u_sharpen);\n"
+           "        vec3 w = amp * (peak * u_sharpen);\n"
+           "        c = clamp((c + (b + d + f + h) * w) / (1.0 + 4.0 * w), 0.0, 1.0);\n"
            "    }\n"
            "    if (u_grade_on != 0) {\n"
            "        c = pow(c, vec3(u_grade.w));\n"
@@ -503,6 +518,7 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     final_mode_location_ = api.glGetUniformLocation(program_, "u_mode");
     final_grade_location_ = api.glGetUniformLocation(program_, "u_grade");
     final_grade_on_location_ = api.glGetUniformLocation(program_, "u_grade_on");
+    final_sharpen_location_ = api.glGetUniformLocation(program_, "u_sharpen");
     // xBR is optional: without it, frames fall back to smooth scaling.
     std::string xbr_error;
     xbr_program_ = LinkDesktopProgram(api, DesktopXbrShaderSource(), xbr_error);
@@ -903,8 +919,13 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bo
 
     api.glUseProgram(program_);
     api.glProgramUniform1i(program_, final_mode_location_, mode);
-    api.glProgramUniform2f(program_, final_size_location_, w, h);
+    const GLfloat tex_w = active_filter_ == Filter::xbr ? w * 2.0f : w;
+    const GLfloat tex_h = active_filter_ == Filter::xbr ? h * 2.0f : h;
+    api.glProgramUniform2f(program_, final_size_location_, tex_w, tex_h);
     const auto& o = has_options_ ? options_ : PresentOptions{};
+    const bool allow_sharpen = active_filter_ == Filter::linear || active_filter_ == Filter::xbr;
+    const float sharpen = allow_sharpen ? std::clamp(o.sharpen, 0.0f, 1.0f) : 0.0f;
+    api.glProgramUniform1f(program_, final_sharpen_location_, sharpen);
     const bool grade = o.contrast != 1.0f || o.saturation != 1.0f || o.brightness != 1.0f || o.gamma != 1.0f;
     api.glProgramUniform1i(program_, final_grade_on_location_, grade ? 1 : 0);
     api.glProgramUniform4f(program_, final_grade_location_, o.contrast, o.saturation, o.brightness,

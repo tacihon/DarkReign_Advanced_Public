@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 #ifdef DARKREIGN_PORTMASTER
 #include <optional>
 #endif
@@ -110,6 +111,10 @@ private:
     std::array<void*, kUploadRingSlots> upload_fences_{};
     bool upload_ring_disabled_ = false;
     bool debug_enabled_ = false;
+    std::vector<std::uint8_t> shadow_pixels_;
+    int shadow_bpp_ = 0;
+    bool shadow_valid_ = false;
+    bool xbr_valid_ = false;
     int default_framebuffer_ = 0;
     int final_size_location_ = -1;
     int final_mode_location_ = -1;
@@ -119,9 +124,11 @@ private:
     Filter active_filter_ = Filter::nearest;
     void ReleaseUploadRing();
     bool EnsureUploadRing(std::size_t frame_bytes);
-    void UploadTexturePixels(unsigned target_texture, unsigned format, int alignment,
-                             const void* data, std::size_t bytes);
-    bool PresentCurrentTexture(Viewport viewport, int drawable_height, std::string* error);
+    void UploadTextureRect(unsigned target_texture, unsigned format, int bpp, int alignment,
+                           const void* frame_data, int x, int y, int rw, int rh);
+    bool ComputeDirtyRect(const void* frame_data, int bpp, int& x, int& y, int& rw, int& rh);
+    bool PresentCurrentTexture(Viewport viewport, int drawable_height, bool dirty,
+                               int dx, int dy, int dw, int dh, std::string* error);
 #endif
     PresentOptions options_{};
     bool has_options_ = false;

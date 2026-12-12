@@ -11,12 +11,12 @@
 #endif
 #pragma warning(pop)
 
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #ifdef DARKREIGN_PORTMASTER
-#include <algorithm>
 #include <cmath>
 #endif
 #include <new>
@@ -595,6 +595,10 @@ void Presenter::Close() {
     upload_fences_.fill(nullptr);
     upload_ring_disabled_ = false;
     debug_enabled_ = false;
+    shadow_pixels_.clear();
+    shadow_bpp_ = 0;
+    shadow_valid_ = false;
+    xbr_valid_ = false;
     width_ = height_ = 0;
     context_ = nullptr;
     window_ = nullptr;
@@ -710,10 +714,91 @@ bool Presenter::EnsureUploadRing(std::size_t frame_bytes) {
     return true;
 }
 
-void Presenter::UploadTexturePixels(unsigned target_texture, unsigned format, int alignment,
-                                    const void* data, std::size_t bytes) {
+bool Presenter::ComputeDirtyRect(const void* frame_data, int bpp, int& x, int& y, int& rw, int& rh) {
+    const auto* src = static_cast<const std::uint8_t*>(frame_data);
+    const std::size_t row_bytes = static_cast<std::size_t>(width_) * static_cast<std::size_t>(bpp);
+    const std::size_t total_bytes = row_bytes * static_cast<std::size_t>(height_);
+    if (!shadow_valid_ || shadow_bpp_ != bpp || shadow_pixels_.size() != total_bytes) {
+        shadow_pixels_.resize(total_bytes);
+        std::memcpy(shadow_pixels_.data(), src, total_bytes);
+        shadow_bpp_ = bpp;
+        shadow_valid_ = true;
+        x = 0;
+        y = 0;
+        rw = width_;
+        rh = height_;
+        return true;
+    }
+
+    int y0 = height_;
+    int y1 = -1;
+    int x0 = width_;
+    int x1 = -1;
+    auto* shadow = shadow_pixels_.data();
+
+    for (int row = 0; row < height_; ++row) {
+        const auto* srow = src + static_cast<std::size_t>(row) * row_bytes;
+        auto* drow = shadow + static_cast<std::size_t>(row) * row_bytes;
+        if (std::memcmp(srow, drow, row_bytes) == 0) continue;
+        if (row < y0) y0 = row;
+        y1 = row;
+        if (x0 > 0) {
+            for (int col = 0; col < x0; ++col) {
+                const std::size_t off = static_cast<std::size_t>(col) * static_cast<std::size_t>(bpp);
+                if (bpp == 1 ? (srow[off] != drow[off])
+                             : (std::memcmp(srow + off, drow + off, static_cast<std::size_t>(bpp)) != 0)) {
+                    x0 = col;
+                    break;
+                }
+            }
+        }
+        if (x1 < width_ - 1) {
+            for (int col = width_ - 1; col > x1; --col) {
+                const std::size_t off = static_cast<std::size_t>(col) * static_cast<std::size_t>(bpp);
+                if (bpp == 1 ? (srow[off] != drow[off])
+                             : (std::memcmp(srow + off, drow + off, static_cast<std::size_t>(bpp)) != 0)) {
+                    x1 = col;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (y1 < y0) return false;
+    rw = x1 - x0 + 1;
+    rh = y1 - y0 + 1;
+    // If most of the frame changed (e.g. scrolling), upload full frame in one contiguous copy.
+    if (static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh) * 4U >=
+        static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) * 3U) {
+        x = 0;
+        y = 0;
+        rw = width_;
+        rh = height_;
+        std::memcpy(shadow, src, total_bytes);
+        return true;
+    }
+
+    x = x0;
+    y = y0;
+    const std::size_t copy_bytes = static_cast<std::size_t>(rw) * static_cast<std::size_t>(bpp);
+    const std::size_t x_off = static_cast<std::size_t>(x0) * static_cast<std::size_t>(bpp);
+    for (int row = y0; row <= y1; ++row) {
+        const std::size_t row_off = static_cast<std::size_t>(row) * row_bytes + x_off;
+        std::memcpy(shadow + row_off, src + row_off, copy_bytes);
+    }
+    return true;
+}
+
+void Presenter::UploadTextureRect(unsigned target_texture, unsigned format, int bpp, int alignment,
+                                  const void* frame_data, int x, int y, int rw, int rh) {
     auto& api = *gl_;
-    if (EnsureUploadRing(bytes)) {
+    const auto* src = static_cast<const std::uint8_t*>(frame_data);
+    const std::size_t full_row_bytes = static_cast<std::size_t>(width_) * static_cast<std::size_t>(bpp);
+    const std::size_t rect_row_bytes = static_cast<std::size_t>(rw) * static_cast<std::size_t>(bpp);
+    const std::size_t upload_bytes = rect_row_bytes * static_cast<std::size_t>(rh);
+    const std::size_t ring_bytes = full_row_bytes * static_cast<std::size_t>(height_);
+
+    if (EnsureUploadRing(ring_bytes)) {
         const std::size_t slot = upload_slot_index_;
         if (auto* fence = static_cast<GLsync>(upload_fences_[slot])) {
             while (true) {
@@ -724,10 +809,20 @@ void Presenter::UploadTexturePixels(unsigned target_texture, unsigned format, in
             upload_fences_[slot] = nullptr;
         }
         const std::size_t offset = slot * upload_slot_bytes_;
-        std::memcpy(upload_mapped_ + offset, data, bytes);
+        auto* dst = upload_mapped_ + offset;
+        if (x == 0 && rw == width_) {
+            std::memcpy(dst, src + static_cast<std::size_t>(y) * full_row_bytes, upload_bytes);
+        } else {
+            const std::size_t x_off = static_cast<std::size_t>(x) * static_cast<std::size_t>(bpp);
+            for (int row = 0; row < rh; ++row) {
+                std::memcpy(dst + static_cast<std::size_t>(row) * rect_row_bytes,
+                            src + static_cast<std::size_t>(y + row) * full_row_bytes + x_off,
+                            rect_row_bytes);
+            }
+        }
         api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, upload_pbo_);
         if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
-        api.glTextureSubImage2D(target_texture, 0, 0, 0, width_, height_, format, GL_UNSIGNED_BYTE,
+        api.glTextureSubImage2D(target_texture, 0, x, y, rw, rh, format, GL_UNSIGNED_BYTE,
                                 reinterpret_cast<const void*>(static_cast<std::uintptr_t>(offset)));
         if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
@@ -737,7 +832,16 @@ void Presenter::UploadTexturePixels(unsigned target_texture, unsigned format, in
     }
 
     if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
-    api.glTextureSubImage2D(target_texture, 0, 0, 0, width_, height_, format, GL_UNSIGNED_BYTE, data);
+    if (x == 0 && rw == width_) {
+        api.glTextureSubImage2D(target_texture, 0, 0, y, rw, rh, format, GL_UNSIGNED_BYTE,
+                                src + static_cast<std::size_t>(y) * full_row_bytes);
+    } else {
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, width_);
+        const std::size_t start_off =
+            static_cast<std::size_t>(y) * full_row_bytes + static_cast<std::size_t>(x) * static_cast<std::size_t>(bpp);
+        api.glTextureSubImage2D(target_texture, 0, x, y, rw, rh, format, GL_UNSIGNED_BYTE, src + start_off);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    }
     if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 
@@ -751,10 +855,15 @@ void Presenter::ReleaseFrame() {
         if (texture_) glDeleteTextures(1, &texture_);
     }
     texture_ = xbr_texture_ = xbr_framebuffer_ = index_texture_ = palette_framebuffer_ = 0;
+    shadow_pixels_.clear();
+    shadow_bpp_ = 0;
+    shadow_valid_ = false;
+    xbr_valid_ = false;
     width_ = height_ = 0;
 }
 
-bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, std::string* error) {
+bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bool dirty,
+                                      int dx, int dy, int dw, int dh, std::string* error) {
     auto& api = *gl_;
     const auto w = static_cast<GLfloat>(width_);
     const auto h = static_cast<GLfloat>(height_);
@@ -763,12 +872,28 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, st
 
     int mode = 0;
     if (active_filter_ == Filter::xbr) {
-        api.glUseProgram(xbr_program_);
-        api.glProgramUniform2f(xbr_program_, xbr_size_location_, w, h);
-        api.glBindFramebuffer(GL_FRAMEBUFFER, xbr_framebuffer_);
-        glViewport(0, 0, width_ * 2, height_ * 2);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+        if (!xbr_valid_ || dirty) {
+            api.glUseProgram(xbr_program_);
+            api.glProgramUniform2f(xbr_program_, xbr_size_location_, w, h);
+            api.glBindFramebuffer(GL_FRAMEBUFFER, xbr_framebuffer_);
+            glViewport(0, 0, width_ * 2, height_ * 2);
+            const bool partial = xbr_valid_ && (dx > 0 || dy > 0 || dw < width_ || dh < height_);
+            if (partial) {
+                // 2xBR samples up to +/-2 source texels around each pixel.
+                const int sx0 = std::max(0, dx - 2) * 2;
+                const int sy0 = std::max(0, dy - 2) * 2;
+                const int sx1 = std::min(width_, dx + dw + 2) * 2;
+                const int sy1 = std::min(height_, dy + dh + 2) * 2;
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(sx0, sy0, sx1 - sx0, sy1 - sy0);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                glDisable(GL_SCISSOR_TEST);
+            } else {
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            }
+            api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+            xbr_valid_ = true;
+        }
         api.glBindTextureUnit(0, xbr_texture_);
     } else if (active_filter_ == Filter::catmull_rom) {
         mode = 1;
@@ -803,9 +928,10 @@ bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_
         if (error) *error = "frame draw: no usable texture, drawable or current OpenGL context";
         return false;
     }
-    const std::size_t bytes = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) * sizeof(std::uint32_t);
-    UploadTexturePixels(texture_, GL_BGRA, 4, argb, bytes);
-    return PresentCurrentTexture(viewport, drawable_height, error);
+    int dx{}, dy{}, dw{}, dh{};
+    const bool dirty = ComputeDirtyRect(argb, 4, dx, dy, dw, dh);
+    if (dirty) UploadTextureRect(texture_, GL_BGRA, 4, 4, argb, dx, dy, dw, dh);
+    return PresentCurrentTexture(viewport, drawable_height, dirty, dx, dy, dw, dh, error);
 }
 
 bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* palette_argb,
@@ -816,6 +942,7 @@ bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* pa
         return false;
     }
     auto& api = *gl_;
+    bool force_full_resolve = false;
     if (!index_texture_ || !palette_framebuffer_) {
         api.glCreateTextures(GL_TEXTURE_2D, 1, &index_texture_);
         SetSampling(api, index_texture_, GL_NEAREST);
@@ -836,28 +963,51 @@ bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* pa
             }
             return false;
         }
+        shadow_valid_ = false;
+        force_full_resolve = true;
     }
 
-    const std::size_t bytes = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
-    UploadTexturePixels(index_texture_, GL_RED_INTEGER, 1, indices, bytes);
+    int dx{}, dy{}, dw{}, dh{};
+    const bool pixels_dirty = ComputeDirtyRect(indices, 1, dx, dy, dw, dh);
+    if (pixels_dirty) UploadTextureRect(index_texture_, GL_RED_INTEGER, 1, 1, indices, dx, dy, dw, dh);
 
+    bool palette_dirty = false;
     if (!palette_uploaded_ || std::memcmp(cached_palette_.data(), palette_argb, sizeof(cached_palette_)) != 0) {
         api.glTextureSubImage2D(palette_texture_, 0, 0, 0, 256, 1, GL_BGRA, GL_UNSIGNED_BYTE, palette_argb);
         std::memcpy(cached_palette_.data(), palette_argb, sizeof(cached_palette_));
         palette_uploaded_ = true;
+        palette_dirty = true;
     }
 
-    api.glBindVertexArray(vertex_array_);
-    api.glUseProgram(palette_program_);
-    api.glBindTextureUnit(0, index_texture_);
-    api.glBindTextureUnit(1, palette_texture_);
-    api.glBindFramebuffer(GL_FRAMEBUFFER, palette_framebuffer_);
-    glViewport(0, 0, width_, height_);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
-    api.glBindTextureUnit(1, 0);
+    const bool full_resolve = force_full_resolve || palette_dirty;
+    const bool need_resolve = full_resolve || pixels_dirty;
+    if (need_resolve) {
+        api.glBindVertexArray(vertex_array_);
+        api.glUseProgram(palette_program_);
+        api.glBindTextureUnit(0, index_texture_);
+        api.glBindTextureUnit(1, palette_texture_);
+        api.glBindFramebuffer(GL_FRAMEBUFFER, palette_framebuffer_);
+        glViewport(0, 0, width_, height_);
+        const bool partial = !full_resolve && (dx > 0 || dy > 0 || dw < width_ || dh < height_);
+        if (partial) {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(dx, dy, dw, dh);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDisable(GL_SCISSOR_TEST);
+        } else {
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        }
+        api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
+        api.glBindTextureUnit(1, 0);
+    }
 
-    return PresentCurrentTexture(viewport, drawable_height, error);
+    if (full_resolve) {
+        dx = 0;
+        dy = 0;
+        dw = width_;
+        dh = height_;
+    }
+    return PresentCurrentTexture(viewport, drawable_height, need_resolve, dx, dy, dw, dh, error);
 }
 
 bool Presenter::Swap(std::string* error) {

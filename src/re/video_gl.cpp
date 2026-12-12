@@ -13,12 +13,10 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#ifdef DARKREIGN_PORTMASTER
-#include <cmath>
-#endif
 #include <new>
 
 namespace dk::video_gl {
@@ -457,6 +455,37 @@ const char* DesktopBloomBlurShaderSource() noexcept {
            "}\n";
 }
 
+// 32-bit native-resolution translucent vector overlay shader (SDF rings & boxes).
+const char* DesktopOverlayShaderSource() noexcept {
+    return "#version 450 core\n"
+           "layout(location = 0) in vec2 v_uv;\n"
+           "uniform int u_kind;\n"
+           "uniform vec2 u_frame_size;\n"
+           "uniform vec4 u_rect;\n"
+           "uniform vec4 u_stroke;\n"
+           "uniform vec4 u_fill;\n"
+           "layout(location = 0) out vec4 o_color;\n"
+           "void main() {\n"
+           "    vec2 p = v_uv * u_frame_size;\n"
+           "    if (u_kind == 0) {\n"
+           "        float d = abs(length(p - u_rect.xy) - u_rect.z);\n"
+           "        float aa = max(fwidth(d), 0.35);\n"
+           "        float half_w = max(u_rect.w * 0.5, 0.65);\n"
+           "        float cov = 1.0 - smoothstep(half_w - aa, half_w + aa, d);\n"
+           "        if (cov <= 0.002) discard;\n"
+           "        o_color = vec4(u_stroke.rgb, u_stroke.a * cov);\n"
+           "    } else {\n"
+           "        vec2 bmin = u_rect.xy;\n"
+           "        vec2 bmax = u_rect.xy + u_rect.zw;\n"
+           "        if (p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y) discard;\n"
+           "        vec2 px = max(fwidth(p), vec2(0.5));\n"
+           "        bool edge = (p.x < bmin.x + px.x || p.x > bmax.x - px.x ||\n"
+           "                     p.y < bmin.y + px.y || p.y > bmax.y - px.y);\n"
+           "        o_color = edge ? u_stroke : u_fill;\n"
+           "    }\n"
+           "}\n";
+}
+
 bool Presenter::RequestAttributes(std::string& error) {
     const int context_flags = IsGlDebugEnabled() ? SDL_GL_CONTEXT_DEBUG_FLAG : 0;
     const struct {
@@ -604,6 +633,15 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
         bloom_extract_program_ = bloom_blur_program_ = 0;
         bloom_unavailable_ = true;
     }
+    std::string overlay_error;
+    overlay_program_ = LinkDesktopProgram(api, DesktopOverlayShaderSource(), overlay_error);
+    if (overlay_program_) {
+        overlay_kind_location_ = api.glGetUniformLocation(overlay_program_, "u_kind");
+        overlay_frame_size_location_ = api.glGetUniformLocation(overlay_program_, "u_frame_size");
+        overlay_rect_location_ = api.glGetUniformLocation(overlay_program_, "u_rect");
+        overlay_stroke_location_ = api.glGetUniformLocation(overlay_program_, "u_stroke");
+        overlay_fill_location_ = api.glGetUniformLocation(overlay_program_, "u_fill");
+    }
     palette_program_ = LinkDesktopProgram(api, DesktopPaletteShaderSource(), error);
     if (!palette_program_) return fail();
     api.glCreateTextures(GL_TEXTURE_2D, 1, &palette_texture_);
@@ -675,6 +713,7 @@ void Presenter::Close() {
             if (bloom_sampler_ && api.glDeleteSamplers) api.glDeleteSamplers(1, &bloom_sampler_);
             if (bloom_extract_program_ && api.glDeleteProgram) api.glDeleteProgram(bloom_extract_program_);
             if (bloom_blur_program_ && api.glDeleteProgram) api.glDeleteProgram(bloom_blur_program_);
+            if (overlay_program_ && api.glDeleteProgram) api.glDeleteProgram(overlay_program_);
             if (program_ && api.glDeleteProgram) api.glDeleteProgram(program_);
             if (xbr_program_ && api.glDeleteProgram) api.glDeleteProgram(xbr_program_);
         }
@@ -685,7 +724,8 @@ void Presenter::Close() {
     texture_ = program_ = vertex_array_ = vertex_buffer_ = 0;
     xbr_program_ = xbr_texture_ = xbr_framebuffer_ = 0;
     palette_program_ = palette_texture_ = index_texture_ = palette_framebuffer_ = 0;
-    bloom_extract_program_ = bloom_blur_program_ = bloom_sampler_ = 0;
+    bloom_extract_program_ = bloom_blur_program_ = bloom_sampler_ = overlay_program_ = 0;
+    overlays_.clear();
     bloom_textures_.fill(0);
     bloom_framebuffers_.fill(0);
     bloom_width_ = bloom_height_ = 0;
@@ -997,9 +1037,52 @@ bool Presenter::EnsureBloomTargets() {
     return true;
 }
 
+void Presenter::SetOverlays(const std::vector<OverlayCommand>& overlays) {
+    overlays_ = overlays;
+}
+
+void Presenter::ClearOverlays() noexcept {
+    overlays_.clear();
+}
+
+void Presenter::RenderOverlays(Viewport viewport, int drawable_height) {
+    if (!overlay_program_ || overlays_.empty() || width_ <= 0 || height_ <= 0) return;
+    auto& api = *gl_;
+    api.glUseProgram(overlay_program_);
+    api.glProgramUniform2f(overlay_program_, overlay_frame_size_location_,
+                           static_cast<GLfloat>(width_), static_cast<GLfloat>(height_));
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_SCISSOR_TEST);
+    for (const auto& cmd : overlays_) {
+        const int cx0 = std::clamp(cmd.clip_x, 0, width_);
+        const int cy0 = std::clamp(cmd.clip_y, 0, height_);
+        const int cx1 = std::clamp(cmd.clip_w > 0 ? cmd.clip_x + cmd.clip_w : width_, cx0, width_);
+        const int cy1 = std::clamp(cmd.clip_h > 0 ? cmd.clip_y + cmd.clip_h : height_, cy0, height_);
+        if (cx1 <= cx0 || cy1 <= cy0) continue;
+        const int sx0 = viewport.x + static_cast<int>(std::floor(static_cast<double>(cx0) * viewport.w / width_));
+        const int sx1 = viewport.x + static_cast<int>(std::ceil(static_cast<double>(cx1) * viewport.w / width_));
+        const int wy0 = viewport.y + static_cast<int>(std::floor(static_cast<double>(cy0) * viewport.h / height_));
+        const int wy1 = viewport.y + static_cast<int>(std::ceil(static_cast<double>(cy1) * viewport.h / height_));
+        const int sy0 = drawable_height - wy1;
+        const int sw = sx1 - sx0;
+        const int sh = wy1 - wy0;
+        if (sw <= 0 || sh <= 0) continue;
+        glScissor(sx0, sy0, sw, sh);
+        api.glProgramUniform1i(overlay_program_, overlay_kind_location_, static_cast<int>(cmd.kind));
+        api.glProgramUniform4f(overlay_program_, overlay_rect_location_, cmd.x, cmd.y, cmd.w, cmd.h);
+        api.glProgramUniform4f(overlay_program_, overlay_stroke_location_, cmd.r, cmd.g, cmd.b, cmd.a);
+        api.glProgramUniform4f(overlay_program_, overlay_fill_location_, cmd.fill_r, cmd.fill_g, cmd.fill_b, cmd.fill_a);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+}
+
 void Presenter::ReleaseFrame() {
     ReleaseUploadRing();
     ReleaseBloomTargets();
+    overlays_.clear();
     if (gl_ && SDL_GL_GetCurrentContext() == context_) {
         if (palette_framebuffer_) gl_->glDeleteFramebuffers(1, &palette_framebuffer_);
         if (index_texture_) glDeleteTextures(1, &index_texture_);
@@ -1109,6 +1192,7 @@ bool Presenter::PresentCurrentTexture(Viewport viewport, int drawable_height, bo
     glClear(GL_COLOR_BUFFER_BIT);
     glViewport(viewport.x, drawable_height - viewport.y - viewport.h, viewport.w, viewport.h);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    RenderOverlays(viewport, drawable_height);
     // Leave the frame texture bound on unit 0: readers of the last upload expect it.
     api.glBindTextureUnit(1, 0);
     api.glBindTextureUnit(0, texture_);

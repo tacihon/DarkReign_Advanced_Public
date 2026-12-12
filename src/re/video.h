@@ -50,6 +50,16 @@ bool Video_DynamicGameplayMode() noexcept;
 bool Video_ResizeFrame(int width, int height);
 bool Video_PollGameplayResize(int* out_width, int* out_height);
 
+// 32-bit GPU translucent overlay primitives (desktop OpenGL 4.5 only; no-op on PortMaster).
+void Video_ClearOverlays();
+void Video_AddOverlayRing(float cx, float cy, float radius, float thickness,
+                          float r, float g, float b, float a,
+                          int clip_x, int clip_y, int clip_w, int clip_h);
+void Video_AddOverlayBox(float x, float y, float w, float h,
+                         float stroke_r, float stroke_g, float stroke_b, float stroke_a,
+                         float fill_r, float fill_g, float fill_b, float fill_a,
+                         int clip_x, int clip_y, int clip_w, int clip_h);
+
 // Pure pixel/palette conversion helpers (exposed for deterministic headless unit tests).
 std::uint32_t Video_PackPaletteEntry(std::uint8_t r, std::uint8_t g, std::uint8_t b, int brightness_level) noexcept;
 void Video_ConvertIndexedToArgb(std::uint32_t* dst, const std::uint8_t* src,

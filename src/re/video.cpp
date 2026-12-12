@@ -142,6 +142,9 @@ struct SdlState {
     std::vector<std::uint8_t> primary_buffer;
     std::vector<std::uint32_t> rgba_buffer;
     std::array<std::uint32_t, 256> palette_argb{};
+#ifndef DARKREIGN_PORTMASTER
+    std::vector<video_gl::OverlayCommand> overlays;
+#endif
 };
 
 SdlState g_sdl;
@@ -715,6 +718,7 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     auto* detail = error;
     if (!detail && !g_sdl.first_frame_presented) detail = &g_sdl.startup_present_error;
 #ifndef DARKREIGN_PORTMASTER
+    g_sdl.presenter.SetOverlays(g_sdl.overlays);
     const bool drawn = gpu_palette
         ? g_sdl.presenter.DrawIndexed(g_sdl.primary_buffer.data(), g_sdl.palette_argb.data(),
                                       g_sdl.viewport, g_sdl.drawable_height, detail)
@@ -903,6 +907,9 @@ void report_video_failure(HWND window, const std::string& detail) {
 
 void release_frame_locked() {
     g_sdl.presenter.ReleaseFrame();
+#ifndef DARKREIGN_PORTMASTER
+    g_sdl.overlays.clear();
+#endif
     g_sdl.offscreen_buffer.clear();
     g_sdl.back_buffer.clear();
     g_sdl.primary_buffer.clear();
@@ -1780,9 +1787,53 @@ int Video_FlipPages() {
 
 int Video_FlipMovieFrame(const PALETTEENTRY* colors) {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
+#ifndef DARKREIGN_PORTMASTER
+    g_sdl.overlays.clear();
+#endif
     // Apply the palette to the new frame without presenting the old frame again.
     set_palette_locked(colors, 0, 256);
     return flip_pages_locked();
+}
+
+void Video_ClearOverlays() {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.overlays.clear();
+#endif
+}
+
+void Video_AddOverlayRing(float cx, float cy, float radius, float thickness,
+                          float r, float g, float b, float a,
+                          int clip_x, int clip_y, int clip_w, int clip_h) {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.overlays.push_back({video_gl::OverlayCommand::Kind::Ring,
+                              cx, cy, radius, thickness, r, g, b, a,
+                              0.0f, 0.0f, 0.0f, 0.0f,
+                              clip_x, clip_y, clip_w, clip_h});
+#else
+    (void)cx; (void)cy; (void)radius; (void)thickness;
+    (void)r; (void)g; (void)b; (void)a;
+    (void)clip_x; (void)clip_y; (void)clip_w; (void)clip_h;
+#endif
+}
+
+void Video_AddOverlayBox(float x, float y, float w, float h,
+                         float stroke_r, float stroke_g, float stroke_b, float stroke_a,
+                         float fill_r, float fill_g, float fill_b, float fill_a,
+                         int clip_x, int clip_y, int clip_w, int clip_h) {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.overlays.push_back({video_gl::OverlayCommand::Kind::Box,
+                              x, y, w, h, stroke_r, stroke_g, stroke_b, stroke_a,
+                              fill_r, fill_g, fill_b, fill_a,
+                              clip_x, clip_y, clip_w, clip_h});
+#else
+    (void)x; (void)y; (void)w; (void)h;
+    (void)stroke_r; (void)stroke_g; (void)stroke_b; (void)stroke_a;
+    (void)fill_r; (void)fill_g; (void)fill_b; (void)fill_a;
+    (void)clip_x; (void)clip_y; (void)clip_w; (void)clip_h;
+#endif
 }
 
 void Video_Set_Brightness_Level(int value) {
@@ -1831,6 +1882,9 @@ void Video_WindowRect(RECT* rect) {
 void Video_ClearPrimary() {
     if (!initialized()) return;
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
+#ifndef DARKREIGN_PORTMASTER
+    g_sdl.overlays.clear();
+#endif
     if (g_sdl.primary_buffer.empty()) return;
     std::memset(g_sdl.primary_buffer.data(), 0, g_sdl.primary_buffer.size());
     if (!uses_gpu_palette_locked()) {

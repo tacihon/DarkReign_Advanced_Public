@@ -1346,12 +1346,27 @@ void draw_smooth_translucent_circle(TILE_BITMAP* bitmap, const GRAPH_CLIP_RECT* 
 void display_artillery_ranges() {
     ITERATOR iterator{};
     Iterate_UnitInitList(&iterator, &g_selected_units);
+    const auto* clip = message_clip();
+#ifndef DARKREIGN_PORTMASTER
+    const float r = static_cast<float>(palette_components.red[92]) / 63.0f;
+    const float g = static_cast<float>(palette_components.green[92]) / 63.0f;
+    const float b = static_cast<float>(palette_components.blue[92]) / 63.0f;
+#endif
     while (auto* unit = Iterate_UnitNextList(&iterator)) {
         const int range = artillery_range(unit);
         if (range <= 0) continue;
         const int x = unit->pixel_x - tile_view_x() * 24 - ::dk::view_subtile_offset.x;
         const int y = unit->pixel_y - tile_view_y() * 24 - ::dk::view_subtile_offset.y + 32;
-        draw_smooth_translucent_circle(Backbuf_GetBackbuffer(), message_clip(), x, y, range * 24 + 12, 92, 0.5f);
+#ifndef DARKREIGN_PORTMASTER
+        if (clip) {
+            Video_AddOverlayRing(static_cast<float>(x), static_cast<float>(y),
+                                 static_cast<float>(range * 24 + 12), 1.6f,
+                                 r, g, b, 0.5f,
+                                 clip->x, clip->y, clip->width, clip->height);
+        }
+#else
+        draw_smooth_translucent_circle(Backbuf_GetBackbuffer(), clip, x, y, range * 24 + 12, 92, 0.5f);
+#endif
     }
 }
 
@@ -2417,6 +2432,7 @@ void display_production_labels() {
 } // namespace
 
 void IGI_DisplayMainViewDetail() {
+    Video_ClearOverlays();
     Fog_Display(local_team());
     if (::dk::igi_shared.current_operation == 1 && ::dk::igi_input.dragging) {
         const int anchor_x = sub(::dk::igi_selection_anchor_x, view_x());
@@ -2425,7 +2441,20 @@ void IGI_DisplayMainViewDetail() {
         const int left = (std::min)(anchor_x, cursor_x), top = (std::min)(anchor_y, cursor_y);
         const int width = sub((std::max)(anchor_x, cursor_x), left), height = sub((std::max)(anchor_y, cursor_y), top);
         const auto* clip = message_clip();
+#ifndef DARKREIGN_PORTMASTER
+        if (clip && width > 0 && height > 0) {
+            const float r = static_cast<float>(palette_components.red[92]) / 63.0f;
+            const float g = static_cast<float>(palette_components.green[92]) / 63.0f;
+            const float b = static_cast<float>(palette_components.blue[92]) / 63.0f;
+            Video_AddOverlayBox(static_cast<float>(left), static_cast<float>(top),
+                                static_cast<float>(width), static_cast<float>(height),
+                                r, g, b, 0.85f,
+                                r, g, b, 0.14f,
+                                clip->x, clip->y, clip->width, clip->height);
+        }
+#else
         Graph_BmpHollowBox(Backbuf_GetBackbuffer(), clip, nullptr, left, top, width, height, 92);
+#endif
     }
     display_artillery_ranges();
     display_hold_marks();

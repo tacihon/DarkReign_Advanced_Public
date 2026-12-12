@@ -36,6 +36,18 @@ struct PresentOptions {
     float bloom = 0.0f;
 };
 
+#ifndef DARKREIGN_PORTMASTER
+struct OverlayCommand {
+    enum class Kind : std::uint8_t { Ring = 0, Box = 1 };
+    Kind kind = Kind::Ring;
+    float x = 0.0f, y = 0.0f;
+    float w = 0.0f, h = 0.0f; // Ring: radius (w), thickness (h); Box: width, height
+    float r = 1.0f, g = 1.0f, b = 1.0f, a = 0.5f;
+    float fill_r = 0.0f, fill_g = 0.0f, fill_b = 0.0f, fill_a = 0.0f;
+    int clip_x = 0, clip_y = 0, clip_w = 0, clip_h = 0;
+};
+#endif
+
 bool IsDesktopVersionSupported(const char* version) noexcept;
 Viewport FitViewport(int frame_w, int frame_h, int drawable_w, int drawable_h) noexcept;
 Point LogicalToClient(Viewport viewport, int x, int y, int frame_w, int frame_h,
@@ -59,6 +71,7 @@ const char* DesktopXbrShaderSource() noexcept;
 const char* DesktopPaletteShaderSource() noexcept;
 const char* DesktopBloomExtractShaderSource() noexcept;
 const char* DesktopBloomBlurShaderSource() noexcept;
+const char* DesktopOverlayShaderSource() noexcept;
 #endif
 
 // The window owner calls all presenter operations on its own thread.
@@ -73,6 +86,10 @@ public:
     // Without SetOptions, `linear` picks smooth or pixel scaling. With them, the
     // options' filter decides and `linear` is ignored.
     void SetOptions(const PresentOptions& options) noexcept;
+#ifndef DARKREIGN_PORTMASTER
+    void SetOverlays(const std::vector<OverlayCommand>& overlays);
+    void ClearOverlays() noexcept;
+#endif
     bool AllocateFrame(int width, int height, bool linear, std::string& error);
     void ReleaseFrame();
     bool Draw(const std::uint32_t* argb, Viewport viewport, int drawable_height, std::string* error = nullptr);
@@ -110,12 +127,14 @@ private:
     unsigned bloom_extract_program_ = 0;
     unsigned bloom_blur_program_ = 0;
     unsigned bloom_sampler_ = 0;
+    unsigned overlay_program_ = 0;
     std::array<unsigned, 2> bloom_textures_{};
     std::array<unsigned, 2> bloom_framebuffers_{};
     int bloom_width_ = 0;
     int bloom_height_ = 0;
     bool bloom_valid_ = false;
     bool bloom_unavailable_ = false;
+    std::vector<OverlayCommand> overlays_;
     std::array<std::uint32_t, 256> cached_palette_{};
     bool palette_uploaded_ = false;
     static constexpr std::size_t kUploadRingSlots = 3;
@@ -141,11 +160,17 @@ private:
     int bloom_extract_size_location_ = -1;
     int bloom_blur_size_location_ = -1;
     int bloom_blur_dir_location_ = -1;
+    int overlay_kind_location_ = -1;
+    int overlay_frame_size_location_ = -1;
+    int overlay_rect_location_ = -1;
+    int overlay_stroke_location_ = -1;
+    int overlay_fill_location_ = -1;
     Filter active_filter_ = Filter::nearest;
     void ReleaseUploadRing();
     void ReleaseBloomTargets();
     bool EnsureBloomTargets();
     bool EnsureUploadRing(std::size_t frame_bytes);
+    void RenderOverlays(Viewport viewport, int drawable_height);
     void UploadTextureRect(unsigned target_texture, unsigned format, int bpp, int alignment,
                            const void* frame_data, int x, int y, int rw, int rh);
     bool ComputeDirtyRect(const void* frame_data, int bpp, int& x, int& y, int& rw, int& rh);

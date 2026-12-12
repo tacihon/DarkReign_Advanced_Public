@@ -68,6 +68,10 @@ int category_level(Category category) noexcept {
     }
 }
 
+void update_movie_gain() noexcept {
+    if (audio_open && movie.track) MIX_SetTrackGain(movie.track, gain(std::max(effects_level, voice_level)));
+}
+
 void update_channel(int channel) noexcept {
     const auto& voice = voices[channel];
     if (voice.track) MIX_SetTrackGain(voice.track, gain(voice.volume) * gain(category_level(voice.category)));
@@ -318,7 +322,7 @@ void set_effects_volume(int value) noexcept {
     if (audio_open) {
         for (int channel = 0; channel < voice_count; ++channel)
             if (voices[channel].category == Category::sfx) update_channel(channel);
-        MIX_SetTrackGain(movie.track, gain(effects_level));
+        update_movie_gain();
     }
 }
 
@@ -329,6 +333,7 @@ void set_voice_volume(int value) noexcept {
     if (audio_open) {
         for (int channel = 0; channel < voice_count; ++channel)
             if (voices[channel].category == Category::voice) update_channel(channel);
+        update_movie_gain();
     }
 }
 
@@ -417,7 +422,7 @@ bool begin_movie_audio(int rate, int channels, int bits) {
     if (!movie.stream) return fail("Create movie PCM stream: ", SDL_GetError());
     movie.source_rate = static_cast<unsigned>(rate);
     movie.stride = static_cast<unsigned>(channels * bits / 8);
-    MIX_SetTrackGain(movie.track, gain(effects_level));
+    update_movie_gain();
     // An empty stream must not end the track: frames arrive as the movie decodes.
     if (!MIX_SetTrackAudioStream(movie.track, movie.stream) || !play_track(movie.track, 0, false)) {
         fail("Start movie PCM track: ", SDL_GetError());

@@ -500,8 +500,8 @@ std::intptr_t shellProcDIAL(REDWIN_WINDOW* window, unsigned message, RedwinWord 
         }
         window->picture = chunkFind(image, 0x5049584CU);
         if (const auto* art = reinterpret_cast<const char*>(a)) {
-            if (std::strcmp(art, "main") == 0) Video_LoadShellBackdrop("main_hd.bmp");
-            else if (std::strcmp(art, "single") == 0) Video_LoadShellBackdrop("single_hd.bmp");
+            if (std::strcmp(art, "main") == 0) Video_LoadShellBackdrop("dark\\HD\\main_hd.bmp");
+            else if (std::strcmp(art, "single") == 0) Video_LoadShellBackdrop("dark\\HD\\single_hd.bmp");
             else Video_ClearShellBackdrop();
         } else {
             Video_ClearShellBackdrop();

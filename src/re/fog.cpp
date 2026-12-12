@@ -1,5 +1,6 @@
 #include "fog.h"
 #include "adv_settings.h"
+#include "video.h"
 #include "save_archive.h"
 #include "dk_data.h"
 #ifdef _WIN32
@@ -376,18 +377,45 @@ constexpr int fog_density(std::uint8_t corner) { return corner == 2 ? 2 : corner
 } // namespace
 
 void Fog_Display(int team) {
-    if ((!shroud_enabled() && !fog_enabled()) || debug_hide()) return;
+    if ((!shroud_enabled() && !fog_enabled()) || debug_hide()) {
+        Video_ClearFogOverlay();
+        return;
+    }
     const int width = Map_ViewTileXSize();
     const int height = Map_ViewTileYSize();
-    if (width == 0 || height == 0 || view_x() >= map_width() || view_y() >= map_height()) return;
+    if (width == 0 || height == 0 || view_x() >= map_width() || view_y() >= map_height()) {
+        Video_ClearFogOverlay();
+        return;
+    }
     Fog_BuildFogTilemap(team);
-    const int scanline_stride = width * 24 + 1;
-    fog_scanlines_vec.resize(static_cast<std::size_t>(24) * scanline_stride);
     auto clip = *clip_rect();
     const int map_right = (map_width() - view_x()) * 24 - view_x_offset();
     const int map_bottom = 32 + (map_height() - view_y()) * 24 - view_y_offset();
     clip.width = std::min(clip.width, map_right - clip.x);
     clip.height = std::min(clip.height, map_bottom - clip.y);
+#ifndef DARKREIGN_PORTMASTER
+    if (smooth_fog()) {
+        // Advanced 0.5.1: upload the compact (width+1)x(height+1) corner grid
+        // and let the OpenGL 4.5 palette-resolve shader blend 32-bit smooth fog.
+        const int grid_w = width + 1;
+        const int grid_h = height + 1;
+        static std::vector<std::uint8_t> gpu_corners;
+        const std::size_t count = static_cast<std::size_t>(grid_w) * static_cast<std::size_t>(grid_h);
+        gpu_corners.resize(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            const int d = fog_density(corners_vec[i]);
+            gpu_corners[i] = static_cast<std::uint8_t>(d == 2 ? 255 : d == 1 ? 128 : 0);
+        }
+        Video_SetFogOverlay(gpu_corners.data(), grid_w, grid_h,
+                            static_cast<float>(-view_x_offset()),
+                            static_cast<float>(32 - view_y_offset()),
+                            clip.x, clip.y, clip.width, clip.height);
+        return;
+    }
+    Video_ClearFogOverlay();
+#endif
+    const int scanline_stride = width * 24 + 1;
+    fog_scanlines_vec.resize(static_cast<std::size_t>(24) * scanline_stride);
     auto* backbuffer = Backbuf_GetBackbuffer();
     for (int row = 0; row < height; ++row) {
         std::uint8_t* destinations[24];

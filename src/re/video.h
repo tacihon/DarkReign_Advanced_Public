@@ -59,6 +59,13 @@ void Video_AddOverlayBox(float x, float y, float w, float h,
                          float stroke_r, float stroke_g, float stroke_b, float stroke_a,
                          float fill_r, float fill_g, float fill_b, float fill_a,
                          int clip_x, int clip_y, int clip_w, int clip_h);
+void Video_AddOverlayLine(float x0, float y0, float x1, float y1, float thickness,
+                          float r, float g, float b, float a,
+                          int clip_x, int clip_y, int clip_w, int clip_h);
+void Video_SetFogOverlay(const std::uint8_t* corners, int grid_w, int grid_h,
+                         float origin_x, float origin_y,
+                         int clip_x, int clip_y, int clip_w, int clip_h);
+void Video_ClearFogOverlay();
 
 // Pure pixel/palette conversion helpers (exposed for deterministic headless unit tests).
 std::uint32_t Video_PackPaletteEntry(std::uint8_t r, std::uint8_t g, std::uint8_t b, int brightness_level) noexcept;

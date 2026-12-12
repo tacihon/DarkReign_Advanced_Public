@@ -133,6 +133,7 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
     X(PFNGLPROGRAMUNIFORM1IPROC, glProgramUniform1i) \
     X(PFNGLPROGRAMUNIFORM1FPROC, glProgramUniform1f) \
     X(PFNGLPROGRAMUNIFORM2FPROC, glProgramUniform2f) \
+    X(PFNGLPROGRAMUNIFORM4IPROC, glProgramUniform4i) \
     X(PFNGLPROGRAMUNIFORM4FPROC, glProgramUniform4f) \
     X(PFNGLCREATEVERTEXARRAYSPROC, glCreateVertexArrays) \
     X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) \
@@ -395,16 +396,36 @@ const char* DesktopXbrShaderSource() noexcept {
            "}\n";
 }
 
-// GPU 8-bit indexed palette resolve pass: converts R8UI index texels into
-// the RGBA8 frame texture using the 256x1 BGRA palette lookup table.
+// GPU 8-bit indexed palette resolve pass + optional 32-bit smooth Fog of War.
+// Pixels overwritten after Fog_Display (chat, dialogs, tooltips, rally, cursor)
+// are flagged in u_ui_mask and stay at full brightness.
 const char* DesktopPaletteShaderSource() noexcept {
     return "#version 450 core\n"
            "layout(binding = 0) uniform usampler2D u_indices;\n"
            "layout(binding = 1) uniform sampler2D u_palette;\n"
+           "layout(binding = 2) uniform sampler2D u_fog_corners;\n"
+           "layout(binding = 3) uniform usampler2D u_ui_mask;\n"
+           "uniform int u_fog_on;\n"
+           "uniform vec2 u_fog_origin;\n"
+           "uniform vec2 u_fog_grid_size;\n"
+           "uniform ivec4 u_fog_clip;\n"
            "layout(location = 0) out vec4 o_color;\n"
            "void main() {\n"
-           "    uint idx = texelFetch(u_indices, ivec2(gl_FragCoord.xy), 0).r;\n"
-           "    o_color = vec4(texelFetch(u_palette, ivec2(int(idx), 0), 0).rgb, 1.0);\n"
+           "    ivec2 coord = ivec2(gl_FragCoord.xy);\n"
+           "    uint idx = texelFetch(u_indices, coord, 0).r;\n"
+           "    vec3 rgb = texelFetch(u_palette, ivec2(int(idx), 0), 0).rgb;\n"
+           "    if (u_fog_on != 0 &&\n"
+           "        coord.x >= u_fog_clip.x && coord.x < u_fog_clip.z &&\n"
+           "        coord.y >= u_fog_clip.y && coord.y < u_fog_clip.w) {\n"
+           "        uint word = texelFetch(u_ui_mask, ivec2(coord.x >> 5, coord.y), 0).r;\n"
+           "        if (((word >> uint(coord.x & 31)) & 1u) == 0u) {\n"
+           "            vec2 cell = (vec2(coord) + 0.5 - u_fog_origin) / 24.0;\n"
+           "            vec2 fog_uv = (cell + 0.5) / u_fog_grid_size;\n"
+           "            float fog = texture(u_fog_corners, fog_uv).r;\n"
+           "            rgb *= (1.0 - fog);\n"
+           "        }\n"
+           "    }\n"
+           "    o_color = vec4(rgb, 1.0);\n"
            "}\n";
 }
 
@@ -474,7 +495,7 @@ const char* DesktopOverlayShaderSource() noexcept {
            "        float cov = 1.0 - smoothstep(half_w - aa, half_w + aa, d);\n"
            "        if (cov <= 0.002) discard;\n"
            "        o_color = vec4(u_stroke.rgb, u_stroke.a * cov);\n"
-           "    } else {\n"
+           "    } else if (u_kind == 1) {\n"
            "        vec2 bmin = u_rect.xy;\n"
            "        vec2 bmax = u_rect.xy + u_rect.zw;\n"
            "        if (p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y) discard;\n"
@@ -482,6 +503,18 @@ const char* DesktopOverlayShaderSource() noexcept {
            "        bool edge = (p.x < bmin.x + px.x || p.x > bmax.x - px.x ||\n"
            "                     p.y < bmin.y + px.y || p.y > bmax.y - px.y);\n"
            "        o_color = edge ? u_stroke : u_fill;\n"
+           "    } else {\n"
+           "        vec2 a = u_rect.xy;\n"
+           "        vec2 b = u_rect.zw;\n"
+           "        vec2 ab = b - a;\n"
+           "        float len2 = dot(ab, ab);\n"
+           "        float t = len2 > 1e-5 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;\n"
+           "        float d = length(p - (a + ab * t));\n"
+           "        float aa = max(fwidth(d), 0.35);\n"
+           "        float half_w = max(u_fill.x * 0.5, 0.55);\n"
+           "        float cov = 1.0 - smoothstep(half_w - aa, half_w + aa, d);\n"
+           "        if (cov <= 0.002) discard;\n"
+           "        o_color = vec4(u_stroke.rgb, u_stroke.a * cov);\n"
            "    }\n"
            "}\n";
 }
@@ -644,6 +677,10 @@ bool Presenter::Open(SDL_Window* window, std::string& info, std::string& error) 
     }
     palette_program_ = LinkDesktopProgram(api, DesktopPaletteShaderSource(), error);
     if (!palette_program_) return fail();
+    palette_fog_on_location_ = api.glGetUniformLocation(palette_program_, "u_fog_on");
+    palette_fog_origin_location_ = api.glGetUniformLocation(palette_program_, "u_fog_origin");
+    palette_fog_grid_location_ = api.glGetUniformLocation(palette_program_, "u_fog_grid_size");
+    palette_fog_clip_location_ = api.glGetUniformLocation(palette_program_, "u_fog_clip");
     api.glCreateTextures(GL_TEXTURE_2D, 1, &palette_texture_);
     SetSampling(api, palette_texture_, GL_NEAREST);
     api.glTextureStorage2D(palette_texture_, 1, GL_RGBA8, 256, 1);
@@ -724,6 +761,11 @@ void Presenter::Close() {
     texture_ = program_ = vertex_array_ = vertex_buffer_ = 0;
     xbr_program_ = xbr_texture_ = xbr_framebuffer_ = 0;
     palette_program_ = palette_texture_ = index_texture_ = palette_framebuffer_ = 0;
+    fog_corners_texture_ = fog_mask_texture_ = 0;
+    fog_grid_w_ = fog_grid_h_ = fog_mask_w_ = fog_mask_h_ = 0;
+    fog_layer_ = {};
+    fog_was_active_ = false;
+    cached_fog_corners_.clear();
     bloom_extract_program_ = bloom_blur_program_ = bloom_sampler_ = overlay_program_ = 0;
     overlays_.clear();
     bloom_textures_.fill(0);
@@ -1045,6 +1087,14 @@ void Presenter::ClearOverlays() noexcept {
     overlays_.clear();
 }
 
+void Presenter::SetFogLayer(const FogLayer& fog) noexcept {
+    fog_layer_ = fog;
+}
+
+void Presenter::ClearFogLayer() noexcept {
+    fog_layer_ = {};
+}
+
 void Presenter::RenderOverlays(Viewport viewport, int drawable_height) {
     if (!overlay_program_ || overlays_.empty() || width_ <= 0 || height_ <= 0) return;
     auto& api = *gl_;
@@ -1084,6 +1134,8 @@ void Presenter::ReleaseFrame() {
     ReleaseBloomTargets();
     overlays_.clear();
     if (gl_ && SDL_GL_GetCurrentContext() == context_) {
+        if (fog_corners_texture_) glDeleteTextures(1, &fog_corners_texture_);
+        if (fog_mask_texture_) glDeleteTextures(1, &fog_mask_texture_);
         if (palette_framebuffer_) gl_->glDeleteFramebuffers(1, &palette_framebuffer_);
         if (index_texture_) glDeleteTextures(1, &index_texture_);
         if (xbr_framebuffer_) gl_->glDeleteFramebuffers(1, &xbr_framebuffer_);
@@ -1091,6 +1143,11 @@ void Presenter::ReleaseFrame() {
         if (texture_) glDeleteTextures(1, &texture_);
     }
     texture_ = xbr_texture_ = xbr_framebuffer_ = index_texture_ = palette_framebuffer_ = 0;
+    fog_corners_texture_ = fog_mask_texture_ = 0;
+    fog_grid_w_ = fog_grid_h_ = fog_mask_w_ = fog_mask_h_ = 0;
+    fog_layer_ = {};
+    fog_was_active_ = false;
+    cached_fog_corners_.clear();
     shadow_pixels_.clear();
     shadow_bpp_ = 0;
     shadow_valid_ = false;
@@ -1260,11 +1317,75 @@ bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* pa
         palette_dirty = true;
     }
 
-    const bool full_resolve = force_full_resolve || palette_dirty;
+    const bool fog_active = fog_layer_.active && fog_layer_.corners && fog_layer_.ui_mask &&
+                            fog_layer_.grid_w > 0 && fog_layer_.grid_h > 0 &&
+                            fog_layer_.mask_w > 0 && fog_layer_.mask_h == height_;
+    bool fog_changed = (fog_active != fog_was_active_);
+    fog_was_active_ = fog_active;
+    if (fog_active) {
+        if (!fog_corners_texture_ || fog_grid_w_ != fog_layer_.grid_w || fog_grid_h_ != fog_layer_.grid_h) {
+            if (fog_corners_texture_) glDeleteTextures(1, &fog_corners_texture_);
+            api.glCreateTextures(GL_TEXTURE_2D, 1, &fog_corners_texture_);
+            SetSampling(api, fog_corners_texture_, GL_LINEAR);
+            api.glTextureStorage2D(fog_corners_texture_, 1, GL_R8, fog_layer_.grid_w, fog_layer_.grid_h);
+            fog_grid_w_ = fog_layer_.grid_w;
+            fog_grid_h_ = fog_layer_.grid_h;
+            cached_fog_corners_.clear();
+            fog_changed = true;
+        }
+        const std::array<int, 4> cur_clip{fog_layer_.clip_x, fog_layer_.clip_y, fog_layer_.clip_w, fog_layer_.clip_h};
+        if (cached_fog_origin_x_ != fog_layer_.origin_x || cached_fog_origin_y_ != fog_layer_.origin_y ||
+            cached_fog_clip_ != cur_clip) {
+            cached_fog_origin_x_ = fog_layer_.origin_x;
+            cached_fog_origin_y_ = fog_layer_.origin_y;
+            cached_fog_clip_ = cur_clip;
+            fog_changed = true;
+        }
+        const std::size_t fog_bytes =
+            static_cast<std::size_t>(fog_layer_.grid_w) * static_cast<std::size_t>(fog_layer_.grid_h);
+        if (cached_fog_corners_.size() != fog_bytes ||
+            std::memcmp(cached_fog_corners_.data(), fog_layer_.corners, fog_bytes) != 0) {
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            api.glTextureSubImage2D(fog_corners_texture_, 0, 0, 0, fog_layer_.grid_w, fog_layer_.grid_h,
+                                    GL_RED, GL_UNSIGNED_BYTE, fog_layer_.corners);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            cached_fog_corners_.assign(fog_layer_.corners, fog_layer_.corners + fog_bytes);
+            fog_changed = true;
+        }
+        if (!fog_mask_texture_ || fog_mask_w_ != fog_layer_.mask_w || fog_mask_h_ != fog_layer_.mask_h) {
+            if (fog_mask_texture_) glDeleteTextures(1, &fog_mask_texture_);
+            api.glCreateTextures(GL_TEXTURE_2D, 1, &fog_mask_texture_);
+            SetSampling(api, fog_mask_texture_, GL_NEAREST);
+            api.glTextureStorage2D(fog_mask_texture_, 1, GL_R32UI, fog_layer_.mask_w, fog_layer_.mask_h);
+            fog_mask_w_ = fog_layer_.mask_w;
+            fog_mask_h_ = fog_layer_.mask_h;
+            fog_changed = true;
+        }
+        if (pixels_dirty || fog_changed) {
+            api.glTextureSubImage2D(fog_mask_texture_, 0, 0, 0, fog_layer_.mask_w, fog_layer_.mask_h,
+                                    GL_RED_INTEGER, GL_UNSIGNED_INT, fog_layer_.ui_mask);
+        }
+    }
+
+    const bool full_resolve = force_full_resolve || palette_dirty || fog_changed;
     const bool need_resolve = full_resolve || pixels_dirty;
     if (need_resolve) {
         api.glBindVertexArray(vertex_array_);
         api.glUseProgram(palette_program_);
+        api.glProgramUniform1i(palette_program_, palette_fog_on_location_, fog_active ? 1 : 0);
+        if (fog_active) {
+            api.glProgramUniform2f(palette_program_, palette_fog_origin_location_,
+                                   fog_layer_.origin_x, fog_layer_.origin_y);
+            api.glProgramUniform2f(palette_program_, palette_fog_grid_location_,
+                                   static_cast<GLfloat>(fog_layer_.grid_w),
+                                   static_cast<GLfloat>(fog_layer_.grid_h));
+            api.glProgramUniform4i(palette_program_, palette_fog_clip_location_,
+                                   fog_layer_.clip_x, fog_layer_.clip_y,
+                                   fog_layer_.clip_x + fog_layer_.clip_w,
+                                   fog_layer_.clip_y + fog_layer_.clip_h);
+            api.glBindTextureUnit(2, fog_corners_texture_);
+            api.glBindTextureUnit(3, fog_mask_texture_);
+        }
         api.glBindTextureUnit(0, index_texture_);
         api.glBindTextureUnit(1, palette_texture_);
         api.glBindFramebuffer(GL_FRAMEBUFFER, palette_framebuffer_);
@@ -1280,6 +1401,10 @@ bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* pa
         }
         api.glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(default_framebuffer_));
         api.glBindTextureUnit(1, 0);
+        if (fog_active) {
+            api.glBindTextureUnit(2, 0);
+            api.glBindTextureUnit(3, 0);
+        }
     }
 
     if (full_resolve) {

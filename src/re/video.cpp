@@ -144,6 +144,14 @@ struct SdlState {
     std::array<std::uint32_t, 256> palette_argb{};
 #ifndef DARKREIGN_PORTMASTER
     std::vector<video_gl::OverlayCommand> overlays;
+    bool fog_active = false;
+    int fog_grid_w = 0, fog_grid_h = 0;
+    float fog_origin_x = 0.0f, fog_origin_y = 0.0f;
+    int fog_clip_x = 0, fog_clip_y = 0, fog_clip_w = 0, fog_clip_h = 0;
+    std::vector<std::uint8_t> fog_corners;
+    std::vector<std::uint8_t> pre_fog_buffer;
+    std::vector<std::uint32_t> fog_ui_mask;
+    int fog_mask_w = 0, fog_mask_h = 0;
 #endif
 };
 
@@ -719,6 +727,25 @@ bool present_locked(bool pace_flip, std::string* error = nullptr) {
     if (!detail && !g_sdl.first_frame_presented) detail = &g_sdl.startup_present_error;
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.presenter.SetOverlays(g_sdl.overlays);
+    if (gpu_palette && g_sdl.fog_active && !g_sdl.fog_corners.empty() && !g_sdl.fog_ui_mask.empty()) {
+        video_gl::FogLayer fog{};
+        fog.active = true;
+        fog.grid_w = g_sdl.fog_grid_w;
+        fog.grid_h = g_sdl.fog_grid_h;
+        fog.origin_x = g_sdl.fog_origin_x;
+        fog.origin_y = g_sdl.fog_origin_y;
+        fog.clip_x = g_sdl.fog_clip_x;
+        fog.clip_y = g_sdl.fog_clip_y;
+        fog.clip_w = g_sdl.fog_clip_w;
+        fog.clip_h = g_sdl.fog_clip_h;
+        fog.corners = g_sdl.fog_corners.data();
+        fog.ui_mask = g_sdl.fog_ui_mask.data();
+        fog.mask_w = g_sdl.fog_mask_w;
+        fog.mask_h = g_sdl.fog_mask_h;
+        g_sdl.presenter.SetFogLayer(fog);
+    } else {
+        g_sdl.presenter.ClearFogLayer();
+    }
     const bool drawn = gpu_palette
         ? g_sdl.presenter.DrawIndexed(g_sdl.primary_buffer.data(), g_sdl.palette_argb.data(),
                                       g_sdl.viewport, g_sdl.drawable_height, detail)
@@ -909,6 +936,11 @@ void release_frame_locked() {
     g_sdl.presenter.ReleaseFrame();
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.overlays.clear();
+    g_sdl.fog_active = false;
+    g_sdl.fog_corners.clear();
+    g_sdl.pre_fog_buffer.clear();
+    g_sdl.fog_ui_mask.clear();
+    g_sdl.fog_mask_w = g_sdl.fog_mask_h = 0;
 #endif
     g_sdl.offscreen_buffer.clear();
     g_sdl.back_buffer.clear();
@@ -1226,6 +1258,35 @@ int flip_pages_locked() {
         return E_FAIL;
     }
     std::memcpy(g_sdl.primary_buffer.data(), g_sdl.back_buffer.data(), g_sdl.back_buffer.size());
+#ifndef DARKREIGN_PORTMASTER
+    if (uses_gpu_palette_locked() && g_sdl.fog_active &&
+        g_sdl.pre_fog_buffer.size() == g_sdl.primary_buffer.size() &&
+        g_sdl.frame_width > 0 && g_sdl.frame_height > 0) {
+        const int w = g_sdl.frame_width;
+        const int h = g_sdl.frame_height;
+        const int mask_w = (w + 31) / 32;
+        g_sdl.fog_mask_w = mask_w;
+        g_sdl.fog_mask_h = h;
+        g_sdl.fog_ui_mask.resize(static_cast<std::size_t>(mask_w) * static_cast<std::size_t>(h));
+        const auto* cur = g_sdl.primary_buffer.data();
+        const auto* pre = g_sdl.pre_fog_buffer.data();
+        auto* out = g_sdl.fog_ui_mask.data();
+        for (int y = 0; y < h; ++y) {
+            const auto* cur_row = cur + static_cast<std::size_t>(y) * w;
+            const auto* pre_row = pre + static_cast<std::size_t>(y) * w;
+            auto* out_row = out + static_cast<std::size_t>(y) * mask_w;
+            for (int bx = 0; bx < mask_w; ++bx) {
+                const int x0 = bx * 32;
+                const int count = (std::min)(32, w - x0);
+                std::uint32_t bits = 0;
+                for (int b = 0; b < count; ++b) {
+                    if (cur_row[x0 + b] != pre_row[x0 + b]) bits |= (1u << b);
+                }
+                out_row[bx] = bits;
+            }
+        }
+    }
+#endif
     if (!uses_gpu_palette_locked()) convert_primary_to_rgba_locked();
     present_locked(true);
     video_error() = 0;
@@ -1789,6 +1850,7 @@ int Video_FlipMovieFrame(const PALETTEENTRY* colors) {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.overlays.clear();
+    g_sdl.fog_active = false;
 #endif
     // Apply the palette to the new frame without presenting the old frame again.
     set_palette_locked(colors, 0, 256);
@@ -1833,6 +1895,57 @@ void Video_AddOverlayBox(float x, float y, float w, float h,
     (void)stroke_r; (void)stroke_g; (void)stroke_b; (void)stroke_a;
     (void)fill_r; (void)fill_g; (void)fill_b; (void)fill_a;
     (void)clip_x; (void)clip_y; (void)clip_w; (void)clip_h;
+#endif
+}
+
+void Video_AddOverlayLine(float x0, float y0, float x1, float y1, float thickness,
+                          float r, float g, float b, float a,
+                          int clip_x, int clip_y, int clip_w, int clip_h) {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.overlays.push_back({video_gl::OverlayCommand::Kind::Line,
+                              x0, y0, x1, y1, r, g, b, a,
+                              thickness, 0.0f, 0.0f, 0.0f,
+                              clip_x, clip_y, clip_w, clip_h});
+#else
+    (void)x0; (void)y0; (void)x1; (void)y1; (void)thickness;
+    (void)r; (void)g; (void)b; (void)a;
+    (void)clip_x; (void)clip_y; (void)clip_w; (void)clip_h;
+#endif
+}
+
+void Video_SetFogOverlay(const std::uint8_t* corners, int grid_w, int grid_h,
+                         float origin_x, float origin_y,
+                         int clip_x, int clip_y, int clip_w, int clip_h) {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    if (!corners || grid_w <= 0 || grid_h <= 0 || g_sdl.offscreen_buffer.empty()) {
+        g_sdl.fog_active = false;
+        return;
+    }
+    const std::size_t count = static_cast<std::size_t>(grid_w) * static_cast<std::size_t>(grid_h);
+    g_sdl.fog_corners.assign(corners, corners + count);
+    g_sdl.fog_grid_w = grid_w;
+    g_sdl.fog_grid_h = grid_h;
+    g_sdl.fog_origin_x = origin_x;
+    g_sdl.fog_origin_y = origin_y;
+    g_sdl.fog_clip_x = clip_x;
+    g_sdl.fog_clip_y = clip_y;
+    g_sdl.fog_clip_w = clip_w;
+    g_sdl.fog_clip_h = clip_h;
+    g_sdl.pre_fog_buffer = g_sdl.offscreen_buffer;
+    g_sdl.fog_active = true;
+#else
+    (void)corners; (void)grid_w; (void)grid_h;
+    (void)origin_x; (void)origin_y;
+    (void)clip_x; (void)clip_y; (void)clip_w; (void)clip_h;
+#endif
+}
+
+void Video_ClearFogOverlay() {
+#ifndef DARKREIGN_PORTMASTER
+    std::lock_guard<std::mutex> lock(g_sdl.mutex);
+    g_sdl.fog_active = false;
 #endif
 }
 
@@ -1884,6 +1997,7 @@ void Video_ClearPrimary() {
     std::lock_guard<std::mutex> lock(g_sdl.mutex);
 #ifndef DARKREIGN_PORTMASTER
     g_sdl.overlays.clear();
+    g_sdl.fog_active = false;
 #endif
     if (g_sdl.primary_buffer.empty()) return;
     std::memset(g_sdl.primary_buffer.data(), 0, g_sdl.primary_buffer.size());

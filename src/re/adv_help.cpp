@@ -132,7 +132,7 @@ void Help_Draw() {
     const int x0 = width / 20, y0 = height / 20, w = width - 2 * x0, h = height - 2 * y0;
     frame(x0, y0, w, h);
     const int line_height = Font_Height(1) + 3;
-    const char* title = "Dark Reign Advanced Renewal 0.2   F1 / Esc";
+    const char* title = "Dark Reign Advanced Renewal   F1 / Esc";
     Font_XPrint(x0 + (w - Font_Width(title, 1)) / 2, y0 + 8, title, 0, 1, colors(0x300), nullptr, nullptr);
     const int column_width = (w - 48) / 2;
     const int key_width = column_width * 2 / 5;

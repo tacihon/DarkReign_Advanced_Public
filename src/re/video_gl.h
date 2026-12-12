@@ -38,13 +38,23 @@ struct PresentOptions {
 
 #ifndef DARKREIGN_PORTMASTER
 struct OverlayCommand {
-    enum class Kind : std::uint8_t { Ring = 0, Box = 1 };
+    enum class Kind : std::uint8_t { Ring = 0, Box = 1, Line = 2 };
     Kind kind = Kind::Ring;
     float x = 0.0f, y = 0.0f;
-    float w = 0.0f, h = 0.0f; // Ring: radius (w), thickness (h); Box: width, height
+    float w = 0.0f, h = 0.0f; // Ring: radius, thickness; Box: w, h; Line: x1, y1
     float r = 1.0f, g = 1.0f, b = 1.0f, a = 0.5f;
-    float fill_r = 0.0f, fill_g = 0.0f, fill_b = 0.0f, fill_a = 0.0f;
+    float fill_r = 0.0f, fill_g = 0.0f, fill_b = 0.0f, fill_a = 0.0f; // Line: fill_r = thickness
     int clip_x = 0, clip_y = 0, clip_w = 0, clip_h = 0;
+};
+
+struct FogLayer {
+    bool active = false;
+    int grid_w = 0, grid_h = 0;
+    float origin_x = 0.0f, origin_y = 0.0f;
+    int clip_x = 0, clip_y = 0, clip_w = 0, clip_h = 0;
+    const std::uint8_t* corners = nullptr;
+    const std::uint32_t* ui_mask = nullptr;
+    int mask_w = 0, mask_h = 0;
 };
 #endif
 
@@ -89,6 +99,8 @@ public:
 #ifndef DARKREIGN_PORTMASTER
     void SetOverlays(const std::vector<OverlayCommand>& overlays);
     void ClearOverlays() noexcept;
+    void SetFogLayer(const FogLayer& fog) noexcept;
+    void ClearFogLayer() noexcept;
 #endif
     bool AllocateFrame(int width, int height, bool linear, std::string& error);
     void ReleaseFrame();
@@ -124,6 +136,22 @@ private:
     unsigned palette_texture_ = 0;
     unsigned index_texture_ = 0;
     unsigned palette_framebuffer_ = 0;
+    unsigned fog_corners_texture_ = 0;
+    unsigned fog_mask_texture_ = 0;
+    int fog_grid_w_ = 0;
+    int fog_grid_h_ = 0;
+    int fog_mask_w_ = 0;
+    int fog_mask_h_ = 0;
+    FogLayer fog_layer_{};
+    bool fog_was_active_ = false;
+    float cached_fog_origin_x_ = 0.0f;
+    float cached_fog_origin_y_ = 0.0f;
+    std::array<int, 4> cached_fog_clip_{};
+    std::vector<std::uint8_t> cached_fog_corners_;
+    int palette_fog_on_location_ = -1;
+    int palette_fog_origin_location_ = -1;
+    int palette_fog_grid_location_ = -1;
+    int palette_fog_clip_location_ = -1;
     unsigned bloom_extract_program_ = 0;
     unsigned bloom_blur_program_ = 0;
     unsigned bloom_sampler_ = 0;

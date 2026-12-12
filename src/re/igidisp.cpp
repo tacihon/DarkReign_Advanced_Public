@@ -395,9 +395,50 @@ void IGI_SetUpdateForEntireScreen() {
     redraw_backdrop() = 1;
 }
 
+#ifndef DARKREIGN_PORTMASTER
+void overlay_palette_rgb(int index, float& r, float& g, float& b) noexcept {
+    const int i = std::clamp(index, 0, 255);
+    r = static_cast<float>(palette_components.red[i]) / 63.0f;
+    g = static_cast<float>(palette_components.green[i]) / 63.0f;
+    b = static_cast<float>(palette_components.blue[i]) / 63.0f;
+}
+
+void overlay_line(int x0, int y0, int x1, int y1, int color, const GRAPH_CLIP_RECT* clip) {
+    if (!clip) return;
+    float r{}, g{}, b{};
+    overlay_palette_rgb(color, r, g, b);
+    Video_AddOverlayLine(static_cast<float>(x0) + 0.5f, static_cast<float>(y0) + 0.5f,
+                         static_cast<float>(x1) + 0.5f, static_cast<float>(y1) + 0.5f,
+                         1.15f, r, g, b, 0.92f,
+                         clip->x, clip->y, clip->width, clip->height);
+}
+#endif
+
 void IGI_VertBar(int x, int y, int width, int height, int value, int maximum, int color, const GRAPH_CLIP_RECT* clip) {
     maximum = (std::max)(0, maximum);
     value = std::clamp(value, 0, maximum);
+#ifndef DARKREIGN_PORTMASTER
+    if (clip && clip == message_clip() && width > 2 && height > 2) {
+        float r{}, g{}, b{};
+        overlay_palette_rgb(color, r, g, b);
+        Video_AddOverlayBox(static_cast<float>(x), static_cast<float>(y),
+                            static_cast<float>(width), static_cast<float>(height),
+                            0.0f, 0.0f, 0.0f, 0.92f,
+                            0.06f, 0.06f, 0.08f, 0.78f,
+                            clip->x, clip->y, clip->width, clip->height);
+        const int inner_w = width - 2;
+        const int inner_h = height - 2;
+        int filled = maximum ? mul(value, inner_h) / maximum : 0;
+        if (value > 0 && filled <= 1) filled = 1;
+        if (filled > 0) {
+            Video_AddOverlayBox(static_cast<float>(x + 1), static_cast<float>(y + 1 + inner_h - filled),
+                                static_cast<float>(inner_w), static_cast<float>(filled),
+                                r, g, b, 0.96f, r, g, b, 0.96f,
+                                clip->x, clip->y, clip->width, clip->height);
+        }
+        return;
+    }
+#endif
     Graph_BmpHollowBox(Backbuf_GetBackbuffer(), clip, nullptr, x, y, width, height, 0);
     width = sub(width, 2);
     height = sub(height, 2);
@@ -413,6 +454,32 @@ void IGI_VertBar(int x, int y, int width, int height, int value, int maximum, in
 void IGI_HorizBar(int x, int y, int width, int height, int value, int maximum, int limit, int color, const GRAPH_CLIP_RECT* clip) {
     maximum = (std::max)(0, maximum);
     value = std::clamp(value, 0, maximum);
+#ifndef DARKREIGN_PORTMASTER
+    if (clip && clip == message_clip() && width > 2 && height > 2) {
+        float r{}, g{}, b{};
+        overlay_palette_rgb(color, r, g, b);
+        Video_AddOverlayBox(static_cast<float>(x), static_cast<float>(y),
+                            static_cast<float>(width), static_cast<float>(height),
+                            0.0f, 0.0f, 0.0f, 0.92f,
+                            0.06f, 0.06f, 0.08f, 0.78f,
+                            clip->x, clip->y, clip->width, clip->height);
+        const int inner_w = width - 2;
+        const int inner_h = height - 2;
+        int filled{};
+        if (maximum > 0) {
+            filled = mul(value, inner_w) / maximum;
+            if (value > 0 && filled <= 1) filled = 1;
+            filled = (std::max)(filled, limit);
+        }
+        if (filled > 0) {
+            Video_AddOverlayBox(static_cast<float>(x + 1), static_cast<float>(y + 1),
+                                static_cast<float>(filled), static_cast<float>(inner_h),
+                                r, g, b, 0.96f, r, g, b, 0.96f,
+                                clip->x, clip->y, clip->width, clip->height);
+        }
+        return;
+    }
+#endif
     Graph_BmpHollowBox(Backbuf_GetBackbuffer(), clip, nullptr, x, y, width, height, 0);
     width = sub(width, 2);
     height = sub(height, 2);
@@ -1473,14 +1540,19 @@ void IGI_DoUnitBorder(UNIT* unit, std::uint8_t hovered) {
     const int bar_left = sub(center_x, bar_half_width), bar_right = add(center_x, bar_half_width);
     const int bar_width = add(mul(bar_half_width, 2), 1);
     const int bottom = add(top_y, bottom_offset);
-    line(left, add(top_y, 1), sub(bar_left, 1), add(top_y, 1), color, message_clip());
-    line(right, add(top_y, 1), add(bar_right, 1), add(top_y, 1), color, message_clip());
-    line(left, add(top_y, 2), left, add(top_y, 8), color, message_clip());
-    line(right, add(top_y, 2), right, add(top_y, 8), color, message_clip());
-    line(left, add(bottom, 2), sub(bar_left, 1), add(bottom, 2), color, message_clip());
-    line(right, add(bottom, 2), add(bar_right, 1), add(bottom, 2), color, message_clip());
-    line(left, add(bottom, 1), left, sub(bottom, 5), color, message_clip());
-    line(right, add(bottom, 1), right, sub(bottom, 5), color, message_clip());
+#ifndef DARKREIGN_PORTMASTER
+    const auto border_line = overlay_line;
+#else
+    const auto border_line = line;
+#endif
+    border_line(left, add(top_y, 1), sub(bar_left, 1), add(top_y, 1), color, message_clip());
+    border_line(right, add(top_y, 1), add(bar_right, 1), add(top_y, 1), color, message_clip());
+    border_line(left, add(top_y, 2), left, add(top_y, 8), color, message_clip());
+    border_line(right, add(top_y, 2), right, add(top_y, 8), color, message_clip());
+    border_line(left, add(bottom, 2), sub(bar_left, 1), add(bottom, 2), color, message_clip());
+    border_line(right, add(bottom, 2), add(bar_right, 1), add(bottom, 2), color, message_clip());
+    border_line(left, add(bottom, 1), left, sub(bottom, 5), color, message_clip());
+    border_line(right, add(bottom, 1), right, sub(bottom, 5), color, message_clip());
     const int hp = unit->hp, max_hp = type->max_hp;
     const int hp_color = unit->action_state[3] ? 27 : health_color(hp, max_hp);
     IGI_HorizBar(bar_left, top_y, bar_width, 4, hp, max_hp, 1, hp_color, message_clip());
@@ -1509,7 +1581,7 @@ void IGI_DoUnitBorder(UNIT* unit, std::uint8_t hovered) {
         }
     }
     if (maximum) IGI_HorizBar(bar_left, bottom, bar_width, 4, value, maximum, 0, extra_color, message_clip());
-    else line(bar_left, add(bottom, 2), bar_right, add(bottom, 2), color, message_clip());
+    else border_line(bar_left, add(bottom, 2), bar_right, add(bottom, 2), color, message_clip());
     if (unit->team == local_team()) {
         const int resource = unit->detection_state[1] ? 1 : 0;
         maximum = type->resource_transport[resource][0];
@@ -1600,14 +1672,19 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
         const std::uint8_t corner = building == ::dk::igi_shared.building || !::dk::igi_shared.building ? 15 : 93;
         const int arm_x = (std::min)(10, building->overlays[0]->x_extent / 4);
         const int arm_y = (std::min)(10, building->overlays[0]->y_extent / 4);
-        line(box_left, box_top, add(box_left, arm_x), box_top, corner, message_clip());
-        line(box_left, box_top, box_left, add(box_top, arm_y), corner, message_clip());
-        line(box_right, box_top, sub(box_right, arm_x), box_top, corner, message_clip());
-        line(box_right, box_top, box_right, add(box_top, arm_y), corner, message_clip());
-        line(box_left, box_bottom, add(box_left, arm_x), box_bottom, corner, message_clip());
-        line(box_left, box_bottom, box_left, sub(box_bottom, arm_y), corner, message_clip());
-        line(box_right, box_bottom, sub(box_right, arm_x), box_bottom, corner, message_clip());
-        line(box_right, box_bottom, box_right, sub(box_bottom, arm_y), corner, message_clip());
+#ifndef DARKREIGN_PORTMASTER
+        const auto corner_line = overlay_line;
+#else
+        const auto corner_line = line;
+#endif
+        corner_line(box_left, box_top, add(box_left, arm_x), box_top, corner, message_clip());
+        corner_line(box_left, box_top, box_left, add(box_top, arm_y), corner, message_clip());
+        corner_line(box_right, box_top, sub(box_right, arm_x), box_top, corner, message_clip());
+        corner_line(box_right, box_top, box_right, add(box_top, arm_y), corner, message_clip());
+        corner_line(box_left, box_bottom, add(box_left, arm_x), box_bottom, corner, message_clip());
+        corner_line(box_left, box_bottom, box_left, sub(box_bottom, arm_y), corner, message_clip());
+        corner_line(box_right, box_bottom, sub(box_right, arm_x), box_bottom, corner, message_clip());
+        corner_line(box_right, box_bottom, box_right, sub(box_bottom, arm_y), corner, message_clip());
     }
     const auto hotspot = [building](int id) {
         const auto* element = building->overlays[0]->element;
@@ -1657,10 +1734,15 @@ void IGI_DoBuildingBorder(BUILDING* building, std::uint8_t hovered) {
     }
     const int left = sub(center_x, half_width), right_x = add(center_x, half_width);
     const int y = add(top_y, bottom_offset);
-    line(left, add(y, 2), sub(sub(center_x, bar_half_width), 1), add(y, 2), color, message_clip());
-    line(right_x, add(y, 2), add(add(center_x, bar_half_width), 1), add(y, 2), color, message_clip());
-    line(left, add(y, 2), sub(left, 3), sub(y, 5), color, message_clip());
-    line(right_x, add(y, 2), add(right_x, 3), sub(y, 5), color, message_clip());
+#ifndef DARKREIGN_PORTMASTER
+    const auto bld_line = overlay_line;
+#else
+    const auto bld_line = line;
+#endif
+    bld_line(left, add(y, 2), sub(sub(center_x, bar_half_width), 1), add(y, 2), color, message_clip());
+    bld_line(right_x, add(y, 2), add(add(center_x, bar_half_width), 1), add(y, 2), color, message_clip());
+    bld_line(left, add(y, 2), sub(left, 3), sub(y, 5), color, message_clip());
+    bld_line(right_x, add(y, 2), add(right_x, 3), sub(y, 5), color, message_clip());
     if (building->team == local_team()) {
         // Advanced: an own building shows its group number (M: several) like a unit.
         const int group = IGI_AdvBuildingGroupOf(building);

@@ -6,7 +6,8 @@
 
 namespace dk::audio {
 
-inline constexpr int voice_count = 8;
+// Raised from the stock 8-channel limit to prevent voice stealing in large battles.
+inline constexpr int voice_count = 32;
 inline constexpr std::size_t max_wave_bytes = 1024 * 1024;
 
 // Game-thread API. The engine owns the voice selection and raw asset cache;

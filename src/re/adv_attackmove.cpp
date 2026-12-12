@@ -23,6 +23,8 @@ struct Entry {
     int id;
     int team;
     int x, y;
+    unsigned next_retry_tick = 0;
+    int retry_count = 0;
 };
 
 std::vector<Entry> entries;
@@ -190,7 +192,17 @@ void AttackMove_Begin(const UNIT_LIST* units) {
         if (unit->current_order.kind != 2) continue; // not moving (e.g. could not reach)
         const int x = static_cast<int>(unit->current_order.data.words[0]);
         const int y = static_cast<int>(unit->current_order.data.words[1]);
-        entries.push_back({unit->id, unit->team, x, y});
+        const auto same = [unit](const Entry& entry) { return entry.id == unit->id && entry.team == unit->team; };
+        std::erase_if(holds, same);
+        const auto existing = std::find_if(entries.begin(), entries.end(), same);
+        if (existing != entries.end()) {
+            existing->x = x;
+            existing->y = y;
+            existing->next_retry_tick = 0;
+            existing->retry_count = 0;
+        } else {
+            entries.push_back({unit->id, unit->team, x, y, 0, 0});
+        }
     }
 }
 
@@ -251,11 +263,12 @@ void AttackMove_Tick() {
             return !unit || unit->hp <= 0;
         });
     if (entries.empty() || tick_counter % kCheckInterval) return;
-    std::erase_if(entries, [](const Entry& entry) {
+    std::erase_if(entries, [](Entry& entry) {
         auto* unit = Units_IdToUnitPtr(entry.id, entry.team);
         if (!unit || unit->hp <= 0) return true;
         const auto kind = unit->current_order.kind;
         if (kind == 1) {
+            entry.retry_count = 0;
             // Fighting or treating: let it finish - unless it is going after something
             // out of reach while an enemy is within its weapons' range right now.
             if (!is_healer(unit)) {
@@ -265,9 +278,19 @@ void AttackMove_Tick() {
             }
             return false;
         }
-        if (is_healer(unit) ? treat_nearby_friend(unit) : engage_nearby_enemy(unit)) return false;
-        if (kind == 2) return false; // still on its way
+        if (is_healer(unit) ? treat_nearby_friend(unit) : engage_nearby_enemy(unit)) {
+            entry.retry_count = 0;
+            return false;
+        }
+        if (kind == 2) {
+            entry.retry_count = 0;
+            return false; // still on its way
+        }
         if (std::abs(unit->tile_x - entry.x) <= 1 && std::abs(unit->tile_y - entry.y) <= 1) return true;
+        if (tick_counter < entry.next_retry_tick) return false;
+        if (entry.retry_count >= 5) return true;
+        entry.next_retry_tick = tick_counter + 20;
+        ++entry.retry_count;
         Units_SOrderMoveOne(unit, entry.x, entry.y, static_cast<int>(Units_AllocGroupId()));
         return false;
     });

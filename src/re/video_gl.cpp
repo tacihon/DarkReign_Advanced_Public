@@ -17,6 +17,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <vector>
 #include <new>
 
 namespace dk::video_gl {
@@ -128,6 +131,9 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
     X(PFNGLCREATEPROGRAMPROC, glCreateProgram) X(PFNGLATTACHSHADERPROC, glAttachShader) \
     X(PFNGLLINKPROGRAMPROC, glLinkProgram) \
     X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) \
+    X(PFNGLGETPROGRAMBINARYPROC, glGetProgramBinary) \
+    X(PFNGLPROGRAMBINARYPROC, glProgramBinary) \
+    X(PFNGLPROGRAMPARAMETERIPROC, glProgramParameteri) \
     X(PFNGLDELETESHADERPROC, glDeleteShader) X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) \
     X(PFNGLUSEPROGRAMPROC, glUseProgram) X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
     X(PFNGLPROGRAMUNIFORM1IPROC, glProgramUniform1i) \
@@ -196,7 +202,127 @@ GLuint CompileDesktopShader(const DesktopFunctions& api, GLenum kind, const char
     return 0;
 }
 
+struct ShaderCacheHeader {
+    std::uint32_t magic;
+    std::uint32_t version;
+    std::uint64_t hash;
+    std::uint32_t format;
+    std::uint32_t length;
+};
+
+constexpr std::uint32_t kShaderCacheMagic = 0x43534B44u; // 'DKSC'
+constexpr std::uint32_t kShaderCacheVersion = 1u;
+constexpr std::uint32_t kMaxShaderBinaryBytes = 16u * 1024u * 1024u;
+
+void HashBytes(std::uint64_t& hash, const char* text) noexcept {
+    if (!text) return;
+    for (const auto* p = reinterpret_cast<const unsigned char*>(text); *p; ++p) {
+        hash ^= *p;
+        hash *= 1099511628211ULL;
+    }
+    hash ^= 0xFFu;
+    hash *= 1099511628211ULL;
+}
+
+std::uint64_t ComputeProgramHash(const char* fragment_source) noexcept {
+    std::uint64_t hash = 14695981039346656037ULL;
+    HashBytes(hash, GlString(GL_VENDOR));
+    HashBytes(hash, GlString(GL_RENDERER));
+    HashBytes(hash, GlString(GL_VERSION));
+    HashBytes(hash, DesktopVertexShaderSource());
+    HashBytes(hash, fragment_source);
+    return hash;
+}
+
+std::filesystem::path ShaderCachePath(std::uint64_t hash) {
+    std::filesystem::path dir;
+#ifdef _WIN32
+    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) {
+        dir = std::filesystem::path(local) / "DarkReign_Advanced" / "shader_cache";
+    }
+#else
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) {
+        dir = std::filesystem::path(xdg) / "DarkReign_Advanced" / "shaders";
+    } else if (const char* home = std::getenv("HOME"); home && *home) {
+        dir = std::filesystem::path(home) / ".cache" / "DarkReign_Advanced" / "shaders";
+    }
+#endif
+    if (dir.empty()) {
+        std::error_code ec;
+        dir = std::filesystem::temp_directory_path(ec) / "DarkReign_Advanced_shaders";
+    }
+    char name[32]{};
+    std::snprintf(name, sizeof(name), "%016llx.bin", static_cast<unsigned long long>(hash));
+    return dir / name;
+}
+
+GLuint TryLoadCachedProgram(const DesktopFunctions& api, const std::filesystem::path& path, std::uint64_t hash) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return 0;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return 0;
+    ShaderCacheHeader header{};
+    if (!in.read(reinterpret_cast<char*>(&header), sizeof(header))) return 0;
+    if (header.magic != kShaderCacheMagic || header.version != kShaderCacheVersion ||
+        header.hash != hash || header.length == 0 || header.length > kMaxShaderBinaryBytes) {
+        return 0;
+    }
+    std::vector<char> binary(header.length);
+    if (!in.read(binary.data(), static_cast<std::streamsize>(header.length))) return 0;
+    while (glGetError() != GL_NO_ERROR) {}
+    const auto program = api.glCreateProgram();
+    if (!program) return 0;
+    api.glProgramBinary(program, static_cast<GLenum>(header.format),
+                        binary.data(), static_cast<GLsizei>(header.length));
+    GLint linked{};
+    api.glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (linked == GL_TRUE && glGetError() == GL_NO_ERROR) return program;
+    api.glDeleteProgram(program);
+    while (glGetError() != GL_NO_ERROR) {}
+    return 0;
+}
+
+void SaveCachedProgram(const DesktopFunctions& api, GLuint program,
+                       const std::filesystem::path& path, std::uint64_t hash) {
+    GLint length{};
+    api.glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
+    if (length <= 0 || static_cast<std::uint32_t>(length) > kMaxShaderBinaryBytes) return;
+    std::vector<char> binary(static_cast<std::size_t>(length));
+    GLsizei written{};
+    GLenum format{};
+    api.glGetProgramBinary(program, static_cast<GLsizei>(binary.size()), &written, &format, binary.data());
+    if (glGetError() != GL_NO_ERROR || written <= 0 || static_cast<std::size_t>(written) > binary.size()) {
+        while (glGetError() != GL_NO_ERROR) {}
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) return;
+    const ShaderCacheHeader header{
+        kShaderCacheMagic,
+        kShaderCacheVersion,
+        hash,
+        static_cast<std::uint32_t>(format),
+        static_cast<std::uint32_t>(written),
+    };
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    out.write(binary.data(), written);
+}
+
 GLuint LinkDesktopProgram(const DesktopFunctions& api, const char* fragment_source, std::string& error) {
+    GLint binary_formats{};
+    glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &binary_formats);
+    const bool cache_supported = binary_formats > 0;
+    std::uint64_t hash{};
+    std::filesystem::path cache_path;
+    if (cache_supported) {
+        hash = ComputeProgramHash(fragment_source);
+        cache_path = ShaderCachePath(hash);
+        if (const auto cached = TryLoadCachedProgram(api, cache_path, hash)) return cached;
+    }
+
     const auto vertex = CompileDesktopShader(api, GL_VERTEX_SHADER, DesktopVertexShaderSource(), error);
     if (!vertex) return 0;
     const auto fragment = CompileDesktopShader(api, GL_FRAGMENT_SHADER, fragment_source, error);
@@ -207,12 +333,16 @@ GLuint LinkDesktopProgram(const DesktopFunctions& api, const char* fragment_sour
     const auto program = api.glCreateProgram();
     api.glAttachShader(program, vertex);
     api.glAttachShader(program, fragment);
+    if (cache_supported) api.glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
     api.glLinkProgram(program);
     api.glDeleteShader(vertex);
     api.glDeleteShader(fragment);
     GLint linked{};
     api.glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    if (linked) return program;
+    if (linked) {
+        if (cache_supported) SaveCachedProgram(api, program, cache_path, hash);
+        return program;
+    }
     char log[1024]{};
     api.glGetProgramInfoLog(program, sizeof(log), nullptr, log);
     error = std::string("GLSL 450 program link failed: ") + log;

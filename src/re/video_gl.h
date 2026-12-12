@@ -102,6 +102,13 @@ private:
     unsigned palette_framebuffer_ = 0;
     std::array<std::uint32_t, 256> cached_palette_{};
     bool palette_uploaded_ = false;
+    static constexpr std::size_t kUploadRingSlots = 3;
+    unsigned upload_pbo_ = 0;
+    std::uint8_t* upload_mapped_ = nullptr;
+    std::size_t upload_slot_bytes_ = 0;
+    std::size_t upload_slot_index_ = 0;
+    std::array<void*, kUploadRingSlots> upload_fences_{};
+    bool upload_ring_disabled_ = false;
     int default_framebuffer_ = 0;
     int final_size_location_ = -1;
     int final_mode_location_ = -1;
@@ -109,6 +116,10 @@ private:
     int final_grade_on_location_ = -1;
     int xbr_size_location_ = -1;
     Filter active_filter_ = Filter::nearest;
+    void ReleaseUploadRing();
+    bool EnsureUploadRing(std::size_t frame_bytes);
+    void UploadTexturePixels(unsigned target_texture, unsigned format, int alignment,
+                             const void* data, std::size_t bytes);
     bool PresentCurrentTexture(Viewport viewport, int drawable_height, std::string* error);
 #endif
     PresentOptions options_{};

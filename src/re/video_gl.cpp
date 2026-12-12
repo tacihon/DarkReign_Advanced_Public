@@ -141,7 +141,14 @@ std::optional<Point> TouchToLogical(Viewport viewport, float x, float y, int fra
     X(PFNGLVERTEXARRAYATTRIBBINDINGPROC, glVertexArrayAttribBinding) \
     X(PFNGLENABLEVERTEXARRAYATTRIBPROC, glEnableVertexArrayAttrib) \
     X(PFNGLCREATEBUFFERSPROC, glCreateBuffers) \
-    X(PFNGLNAMEDBUFFERSTORAGEPROC, glNamedBufferStorage) X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
+    X(PFNGLBINDBUFFERPROC, glBindBuffer) \
+    X(PFNGLNAMEDBUFFERSTORAGEPROC, glNamedBufferStorage) \
+    X(PFNGLMAPNAMEDBUFFERRANGEPROC, glMapNamedBufferRange) \
+    X(PFNGLUNMAPNAMEDBUFFERPROC, glUnmapNamedBuffer) \
+    X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
+    X(PFNGLFENCESYNCPROC, glFenceSync) \
+    X(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync) \
+    X(PFNGLDELETESYNCPROC, glDeleteSync) \
     X(PFNGLCREATETEXTURESPROC, glCreateTextures) \
     X(PFNGLTEXTURESTORAGE2DPROC, glTextureStorage2D) \
     X(PFNGLTEXTURESUBIMAGE2DPROC, glTextureSubImage2D) \
@@ -526,6 +533,12 @@ void Presenter::Close() {
     xbr_program_ = xbr_texture_ = xbr_framebuffer_ = 0;
     palette_program_ = palette_texture_ = index_texture_ = palette_framebuffer_ = 0;
     palette_uploaded_ = false;
+    upload_pbo_ = 0;
+    upload_mapped_ = nullptr;
+    upload_slot_bytes_ = 0;
+    upload_slot_index_ = 0;
+    upload_fences_.fill(nullptr);
+    upload_ring_disabled_ = false;
     width_ = height_ = 0;
     context_ = nullptr;
     window_ = nullptr;
@@ -592,7 +605,88 @@ bool Presenter::AllocateFrame(int width, int height, bool linear, std::string& e
     return true;
 }
 
+void Presenter::ReleaseUploadRing() {
+    if (gl_ && SDL_GL_GetCurrentContext() == context_) {
+        auto& api = *gl_;
+        for (auto& fence : upload_fences_) {
+            if (fence && api.glDeleteSync) api.glDeleteSync(static_cast<GLsync>(fence));
+        }
+        if (upload_pbo_) {
+            if (upload_mapped_ && api.glUnmapNamedBuffer) api.glUnmapNamedBuffer(upload_pbo_);
+            if (api.glDeleteBuffers) api.glDeleteBuffers(1, &upload_pbo_);
+        }
+    }
+    upload_pbo_ = 0;
+    upload_mapped_ = nullptr;
+    upload_slot_bytes_ = 0;
+    upload_slot_index_ = 0;
+    upload_fences_.fill(nullptr);
+    upload_ring_disabled_ = false;
+}
+
+bool Presenter::EnsureUploadRing(std::size_t frame_bytes) {
+    if (upload_ring_disabled_ || frame_bytes == 0 || !gl_) return false;
+    const std::size_t aligned_slot = (frame_bytes + 255U) & ~std::size_t{255U};
+    if (upload_pbo_ && upload_mapped_ && upload_slot_bytes_ >= aligned_slot) return true;
+
+    ReleaseUploadRing();
+    auto& api = *gl_;
+    const auto total_bytes = static_cast<GLsizeiptr>(aligned_slot * kUploadRingSlots);
+    constexpr GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+    api.glCreateBuffers(1, &upload_pbo_);
+    if (!upload_pbo_) {
+        upload_ring_disabled_ = true;
+        return false;
+    }
+    api.glNamedBufferStorage(upload_pbo_, total_bytes, nullptr, flags);
+    void* mapped = api.glMapNamedBufferRange(upload_pbo_, 0, total_bytes, flags);
+    if (!mapped || glGetError() != GL_NO_ERROR) {
+        if (mapped) api.glUnmapNamedBuffer(upload_pbo_);
+        api.glDeleteBuffers(1, &upload_pbo_);
+        upload_pbo_ = 0;
+        while (glGetError() != GL_NO_ERROR) {}
+        upload_ring_disabled_ = true;
+        return false;
+    }
+    upload_mapped_ = static_cast<std::uint8_t*>(mapped);
+    upload_slot_bytes_ = aligned_slot;
+    upload_slot_index_ = 0;
+    return true;
+}
+
+void Presenter::UploadTexturePixels(unsigned target_texture, unsigned format, int alignment,
+                                    const void* data, std::size_t bytes) {
+    auto& api = *gl_;
+    if (EnsureUploadRing(bytes)) {
+        const std::size_t slot = upload_slot_index_;
+        if (auto* fence = static_cast<GLsync>(upload_fences_[slot])) {
+            while (true) {
+                const GLenum status = api.glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
+                if (status != GL_TIMEOUT_EXPIRED) break;
+            }
+            api.glDeleteSync(fence);
+            upload_fences_[slot] = nullptr;
+        }
+        const std::size_t offset = slot * upload_slot_bytes_;
+        std::memcpy(upload_mapped_ + offset, data, bytes);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, upload_pbo_);
+        if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+        api.glTextureSubImage2D(target_texture, 0, 0, 0, width_, height_, format, GL_UNSIGNED_BYTE,
+                                reinterpret_cast<const void*>(static_cast<std::uintptr_t>(offset)));
+        if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        upload_fences_[slot] = api.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        upload_slot_index_ = (slot + 1) % kUploadRingSlots;
+        return;
+    }
+
+    if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    api.glTextureSubImage2D(target_texture, 0, 0, 0, width_, height_, format, GL_UNSIGNED_BYTE, data);
+    if (alignment != 4) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
+
 void Presenter::ReleaseFrame() {
+    ReleaseUploadRing();
     if (gl_ && SDL_GL_GetCurrentContext() == context_) {
         if (palette_framebuffer_) gl_->glDeleteFramebuffers(1, &palette_framebuffer_);
         if (index_texture_) glDeleteTextures(1, &index_texture_);
@@ -652,7 +746,8 @@ bool Presenter::Draw(const std::uint32_t* argb, Viewport viewport, int drawable_
         if (error) *error = "frame draw: no usable texture, drawable or current OpenGL context";
         return false;
     }
-    gl_->glTextureSubImage2D(texture_, 0, 0, 0, width_, height_, GL_BGRA, GL_UNSIGNED_BYTE, argb);
+    const std::size_t bytes = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) * sizeof(std::uint32_t);
+    UploadTexturePixels(texture_, GL_BGRA, 4, argb, bytes);
     return PresentCurrentTexture(viewport, drawable_height, error);
 }
 
@@ -686,9 +781,8 @@ bool Presenter::DrawIndexed(const std::uint8_t* indices, const std::uint32_t* pa
         }
     }
 
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    api.glTextureSubImage2D(index_texture_, 0, 0, 0, width_, height_, GL_RED_INTEGER, GL_UNSIGNED_BYTE, indices);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    const std::size_t bytes = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
+    UploadTexturePixels(index_texture_, GL_RED_INTEGER, 1, indices, bytes);
 
     if (!palette_uploaded_ || std::memcmp(cached_palette_.data(), palette_argb, sizeof(cached_palette_)) != 0) {
         api.glTextureSubImage2D(palette_texture_, 0, 0, 0, 256, 1, GL_BGRA, GL_UNSIGNED_BYTE, palette_argb);
